@@ -102,11 +102,65 @@ correspondente — versão, URL, SHA256 e as notas do Release. **Nunca** mexe em
 `erp_minimo` de uma versão já cadastrada (o GitHub não tem essa informação;
 fica só sob controle manual) e **nunca** permite a versão pra nenhum cliente
 sozinho — isso continua decisão manual, por cliente (passo 2 acima).
-Idempotente: clicar de novo não duplica nem apaga nada.
+Idempotente: clicar de novo não duplica nem apaga nada. Também **nunca reativa** uma
+versão aposentada (`ativo=False`): `upsert_versao_agente` só grava `ativo=True` ao
+**criar** a versão (`create_defaults`). Antes, todo upsert reativava, então o botão ou
+um reenvio do CI devolvia a versão retirada aos clientes automáticos. Versão igual à do
+GitHub (mesma URL, SHA256 e notas) não é regravada: cada save dispara o envio para os
+clientes. O botão é um formulário POST (CSRF) e exige permissão de adicionar e alterar
+Versões do Agente; antes era um link GET sem checagem de permissão.
 
 Opcional: `GITHUB_TOKEN` (settings) aumenta o limite de requisições da API do
 GitHub — funciona sem ele, só com limite mais baixo (60/h por IP, suficiente
-pra cliques manuais ocasionais).
+pra cliques manuais ocasionais e para a verificação automática abaixo, que faz
+1 chamada à API a cada 30 min).
+
+**Verificação automática (a cada 30 min):** a task
+`registry.tasks.task_verificar_versoes_agente_github` faz a mesma varredura
+sozinha, agendada no Celery Beat pela migration `0037` (Tarefa Periódica
+"Novas versões do SyncAgent (GitHub)"). Ela roda com `so_novas=True`: só
+cadastra versões **maiores** que a maior já cadastrada, contando as aposentadas.
+Com o catálogo vazio, cadastra só o release mais recente. Um release antigo nunca
+cadastrado não entra sozinho como ativo, nem quando um release mais novo é apagado
+ou reetiquetado no GitHub. Uma versão cadastrada à mão com número errado e acima de
+todas (ex.: `1.60.0` no lugar de `1.6.0`) trava a descoberta até ser corrigida:
+edite o campo **Versão** dela no admin.
+Dos demais releases ela nem baixa o `.sha256`. Uma versão aposentada (`ativo=False`) não volta a ser
+ativada, e nada já cadastrado é sobrescrito. Sem esse filtro, cada rodada faria
+`update_or_create` em todas as versões, e o signal `versao_agente_atualizada`
+reenfileiraria a sincronização de versões de todos os clientes automáticos. Os
+clientes com **atualização automática** (3.2) recebem a versão nova logo após o
+cadastro. Na curadoria manual continua sendo preciso permitir a versão no
+cliente. Para corrigir o SHA256 ou as notas de uma versão já cadastrada, use o
+botão manual, que faz a varredura completa.
+
+Versão não se exclui do catálogo: o admin bloqueia a exclusão. Se fosse a mais
+recente, a rodada seguinte a cadastraria de novo como ativa, e a exclusão também
+apagava em silêncio a curadoria dos clientes. Para retirar uma versão, desmarque
+**Ativo**; nada a reativa sozinho.
+
+O envio aos clientes é enfileirado depois do commit (`on_commit`). Se o broker
+(Redis) falhar nesse instante, a versão fica gravada e `upsert_versao_agente`
+levanta `EnvioNaoEnfileirado`. A varredura lista a versão em `envio_falhou` (ERROR
+no log e na tela), o endpoint do CI responde `503` com `saved: true` e o comando
+`register_versao_agente` termina com erro. **Nada repõe esse envio sozinho**:
+reenvie pelo botão **Sincronizar Versões** nos clientes automáticos e nos que curam
+a versão. O cadastro não é desfeito de propósito, porque apagar a linha poderia
+levar uma versão que outro processo (CI, botão) acabou de gravar, ou deixar
+clientes já notificados com uma versão que o CP não tem mais.
+
+Os outros signals do CP (provisionamento, suspensão, plano) também enfileiram no
+commit: com o Redis fora, o save é gravado e a task não é enfileirada, e o botão de
+cada ação (Reprovisionar, Sincronizar) repõe. Não usar `robust=True` nesses
+callbacks: a falha passaria em silêncio. Quando vários releases entram na mesma
+rodada, um cliente pode receber o mesmo pacote mais de uma vez, sem efeito
+colateral: cada envio é a lista completa.
+
+Um release cujo pacote ainda estava subindo é tentado de novo na rodada seguinte.
+Se um release maior for cadastrado antes, o intermediário fica de fora (o WARNING
+do log diz isso) e precisa ser cadastrado pelo botão. Um release acima do catálogo
+com pacote quebrado gera o mesmo WARNING a cada rodada até ser corrigido: é o aviso
+que precisa ser visto.
 
 ### 3.2 Modo "Atualização automática" (`Cliente.atualizacao_automatica_agente`)
 
