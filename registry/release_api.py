@@ -49,12 +49,41 @@ def upsert_versao_agente(versao, download_url, sha256, release_notes="", erp_min
         download_url=download_url,
         sha256=sha256,
         release_notes=str(release_notes or ""),
-        ativo=True,
     )
     if erp_minimo is not None:
         defaults["erp_minimo"] = str(erp_minimo)
 
-    return VersaoAgente.objects.update_or_create(versao=versao, defaults=defaults)
+    # Ja estava gravada exatamente assim? Entao um erro abaixo nao foi "gravou e o envio falhou".
+    ja_igual = VersaoAgente.objects.filter(versao=versao, **defaults).exists()
+    try:
+        # `ativo` so entra na criacao: numa versao ja cadastrada fica como esta. Antes todo upsert gravava
+        # ativo=True, e o botao "Verificar novas versoes no GitHub" (ou um reenvio do CI) reativava uma
+        # versao aposentada de proposito, devolvendo-a aos clientes em modo automatico. Reativar e decisao
+        # manual, no admin.
+        return VersaoAgente.objects.update_or_create(
+            versao=versao, defaults=defaults, create_defaults={**defaults, "ativo": True},
+        )
+    except Exception as exc:
+        # O envio aos clientes e enfileirado no commit (signal `versao_agente_atualizada`). Se o broker
+        # falhar ali, a linha ja esta gravada e so o envio se perdeu: avisar quem chamou. Nao desfazer o
+        # cadastro: apagar a linha poderia levar uma versao que outro processo (CI, botao) acabou de gravar,
+        # ou deixar clientes ja notificados com uma versao que o CP nao tem mais.
+        if ja_igual or not VersaoAgente.objects.filter(versao=versao, **defaults).exists():
+            raise
+        raise EnvioNaoEnfileirado(versao, causa=exc) from exc
+
+
+class EnvioNaoEnfileirado(Exception):
+    """A versao foi gravada, mas o envio aos clientes nao pode ser enfileirado (broker fora). O reenvio e
+    pelo botao Sincronizar Versoes nos clientes automaticos e nos que curam a versao."""
+
+    def __init__(self, versao, causa):
+        self.versao = versao
+        self.causa = causa
+        super().__init__(
+            f"v{versao} gravada, mas o envio aos clientes nao foi enfileirado ({causa}); reenvie por "
+            "Sincronizar Versoes nos clientes automaticos e nos que curam a versao"
+        )
 
 
 @csrf_exempt
@@ -85,6 +114,10 @@ def register_pdv_local_release(request):
         return JsonResponse({"error": "invalid_payload", "detail": str(exc)}, status=400)
     except ValidationError as exc:
         return JsonResponse({"error": "invalid_sha256", "detail": str(exc)}, status=400)
+    except EnvioNaoEnfileirado as exc:
+        # 503 com a versao ja gravada: o CI nao precisa registrar de novo (o reenvio identico nao muda nada
+        # e nao dispara envio); o envio aos clientes e refeito por Sincronizar Versoes.
+        return JsonResponse({"error": "push_not_enqueued", "saved": True, "detail": str(exc)}, status=503)
 
     return JsonResponse({
         "status": "ok",

@@ -91,3 +91,26 @@ class RegisterPdvLocalReleaseTests(TestCase):
         response = self._post({"sha256": "A" * 64}, token=TOKEN)
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json()["error"], "invalid_payload")
+
+
+class UpsertNaoReativaTests(TestCase):
+    def test_reenvio_do_ci_nao_reativa_versao_aposentada(self):
+        from registry.release_api import upsert_versao_agente
+        VersaoAgente.objects.create(
+            versao="1.6.1", download_url="https://example.invalid/a.zip", sha256="A" * 64, ativo=False,
+        )
+
+        _, created = upsert_versao_agente("1.6.1", "https://example.invalid/b.zip", "B" * 64)
+
+        self.assertFalse(created)
+        v = VersaoAgente.objects.get(versao="1.6.1")
+        self.assertFalse(v.ativo)
+        self.assertEqual(v.download_url, "https://example.invalid/b.zip")
+
+    def test_versao_nova_nasce_ativa(self):
+        from registry.release_api import upsert_versao_agente
+
+        v, created = upsert_versao_agente("1.6.2", "https://example.invalid/c.zip", "C" * 64)
+
+        self.assertTrue(created)
+        self.assertTrue(v.ativo)

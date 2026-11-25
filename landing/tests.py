@@ -1,0 +1,31 @@
+from unittest.mock import patch
+
+from django.test import TestCase
+from django.urls import reverse
+
+from registry.models import Cliente, Modulo, Plano
+
+
+class CadastroProvisionaComOsModulosDoPlanoTests(TestCase):
+    """O provisionamento é enfileirado no commit e lê `modulos_ativos`: o cadastro cria o cliente e grava os
+    módulos na mesma transação, senão a task saía antes do set() e o cliente nascia sem os módulos do plano."""
+
+    def test_task_de_provisionamento_ja_ve_os_modulos_do_plano(self):
+        modulo = Modulo.objects.create(slug="estoque-lp", nome="Estoque LP")
+        plano = Plano.objects.create(slug="plano-lp", nome="Plano LP", preco_mensal="10.00", ativo=True)
+        plano.modulos_inclusos.add(modulo)
+        vistos = []
+
+        def provisionar(cliente_id):
+            vistos.append(list(Cliente.objects.get(pk=cliente_id).modulos_ativos.values_list("slug", flat=True)))
+
+        with patch("registry.tasks.task_provisionar_cliente.delay", side_effect=provisionar), \
+                patch("registry.tasks.task_enviar_email_boas_vindas.delay"), \
+                self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(reverse("landing:cadastro"), {
+                "nome": "Loja LP", "cnpj": "11.222.333/0001-81", "email": "lp@example.invalid",
+                "telefone": "", "slug": "loja-lp", "plano": plano.pk,
+            })
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(vistos, [["estoque-lp"]])

@@ -841,6 +841,33 @@ def task_verificar_atualizacao():
 
 
 @shared_task
+def task_verificar_versoes_agente_github():
+    """Cadastra no catálogo (VersaoAgente) os releases novos do SyncAgent/PDV publicados no GitHub.
+
+    Mesmo efeito do botão "Verificar novas versões no GitHub", mas só para versões maiores que a maior do
+    catálogo (`so_novas=True`; catálogo vazio = só o release mais recente), para nunca trazer um release
+    antigo. Versões não são excluídas do catálogo (o admin bloqueia): aposenta-se com `ativo=False`. Não permite a versão para nenhum cliente com curadoria manual; clientes com
+    atualização automática recebem a versão nova pelo signal `versao_agente_atualizada`.
+    Agendada pela migration 0037 (a cada 30 min).
+    """
+    from .github_releases import sync_versoes_from_github
+    resultado = sync_versoes_from_github(so_novas=True)
+    if resultado['criadas']:
+        logger.info('Versoes novas do SyncAgent cadastradas pelo GitHub: %s', ', '.join(resultado['criadas']))
+    # Só chega aqui release acima da maior versão do catálogo (os antigos são pulados antes), então
+    # cada aviso é algo a olhar: pacote incompleto, .sha256 ilegível ou envio aos clientes que falhou.
+    for versao, motivo in resultado['ignoradas']:
+        logger.warning('Release v%s do SyncAgent: %s', versao, motivo)
+    for versao, motivo in resultado['envio_falhou']:
+        logger.error(
+            'v%s do SyncAgent gravada no catalogo, mas o envio aos clientes nao foi enfileirado (%s); '
+            'reenviar por Sincronizar Versoes em cada cliente com atualizacao automatica e nos que curam a versao.',
+            versao, motivo,
+        )
+    return resultado
+
+
+@shared_task
 def task_verificar_saude_cliente(cliente_id):
     from . import http_publico
     from .models import Cliente, VerificacaoSaude

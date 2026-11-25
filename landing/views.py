@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.db import transaction
 from django.shortcuts import redirect, render
 
 from registry.models import Plano, Cliente, HostInfraestrutura
@@ -43,19 +44,22 @@ def cadastro(request):
             plano = form.cleaned_data['plano']
             host = HostInfraestrutura.objects.filter(ativo=True).first()
             versao = getattr(settings, 'ERP_LATEST_VERSION', 'latest')
-            cliente = Cliente.objects.create(
-                nome=form.cleaned_data['nome'],
-                cnpj=form.cleaned_data['cnpj'],
-                email_contato=form.cleaned_data['email'],
-                telefone=form.cleaned_data.get('telefone', ''),
-                slug=slug,
-                subdominio=f'{slug}.{SAAS_DOMAIN}',
-                plano=plano,
-                host=host,
-                versao_erp=versao,
-                status='aguardando_provisao',
-            )
-            cliente.modulos_ativos.set(plano.modulos_inclusos.all())
+            # Numa transação só: o provisionamento é enfileirado no commit (registry.signals) e lê
+            # modulos_ativos; criado fora dela, a task saía antes do set() e o cliente nascia sem os módulos.
+            with transaction.atomic():
+                cliente = Cliente.objects.create(
+                    nome=form.cleaned_data['nome'],
+                    cnpj=form.cleaned_data['cnpj'],
+                    email_contato=form.cleaned_data['email'],
+                    telefone=form.cleaned_data.get('telefone', ''),
+                    slug=slug,
+                    subdominio=f'{slug}.{SAAS_DOMAIN}',
+                    plano=plano,
+                    host=host,
+                    versao_erp=versao,
+                    status='aguardando_provisao',
+                )
+                cliente.modulos_ativos.set(plano.modulos_inclusos.all())
             from registry.tasks import task_enviar_email_boas_vindas
             task_enviar_email_boas_vindas.delay(str(cliente.pk))
             return redirect('landing:sucesso', slug=slug)

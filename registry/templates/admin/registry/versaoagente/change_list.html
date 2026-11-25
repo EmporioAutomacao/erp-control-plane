@@ -8,17 +8,29 @@
       <code>Cliente &gt; Versões do SyncAgent/PDV</code>. Cadastrar aqui não permite
       a versão pra ninguém sozinho — é só o catálogo mestre.
     </p>
-    <p style="margin-top:14px;">
-      <a href="{% url 'admin:registry_versaoagente_verificar_github' %}"
-         style="display:inline-block;padding:6px 14px;background:#2e7d32;color:#fff;border-radius:4px;text-decoration:none;font-size:13px;">
+    {% if perms.registry.add_versaoagente and perms.registry.change_versaoagente %}
+    <form method="post" action="{% url 'admin:registry_versaoagente_verificar_github' %}" style="margin-top:14px;">
+      {% csrf_token %}
+      <button type="submit"
+              style="padding:6px 14px;background:#2e7d32;color:#fff;border:0;border-radius:4px;font-size:13px;cursor:pointer;">
         🔍 Verificar novas versões no GitHub
-      </a>
-    </p>
+      </button>
+    </form>
+    {% endif %}
     <p style="color:#64748b;font-size:12px;line-height:1.5;margin:10px 0 0;">
       Varre <code>github.com/EmporioAutomacao/pdv-local/releases</code> e cria/atualiza
       automaticamente a versão, URL e SHA256 de cada Release publicado (ignora rascunhos
       e pré-releases). Nunca mexe em <strong>"Versão mínima do ERP exigida"</strong> de uma
-      versão já cadastrada — esse campo é sempre decisão manual.
+      versão já cadastrada — esse campo é sempre decisão manual — nem reativa uma versão aposentada (<strong>Ativo</strong> desmarcado): reativar também é decisão manual.
+    </p>
+    <p style="color:#64748b;font-size:12px;line-height:1.5;margin:6px 0 0;">
+      <strong>Automático:</strong> o CP faz essa verificação sozinho a cada 30 minutos
+      (Tarefa Periódica "Novas versões do SyncAgent (GitHub)") e cadastra só as versões
+      <strong>maiores</strong> que a maior já cadastrada — um release antigo não entra sozinho, e nenhuma versão já
+      cadastrada é reativada ou alterada. Versões não podem ser excluídas: para retirar uma, desmarque
+      <strong>Ativo</strong>. Clientes
+      com atualização automática recebem a versão nova logo em seguida; os de curadoria manual
+      continuam dependendo de permitir a versão no cliente.
     </p>
   </section>
   {{ block.super }}

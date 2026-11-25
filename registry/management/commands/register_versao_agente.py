@@ -1,7 +1,7 @@
 from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 
-from registry.release_api import upsert_versao_agente
+from registry.release_api import EnvioNaoEnfileirado, upsert_versao_agente
 
 
 class Command(BaseCommand):
@@ -32,7 +32,7 @@ class Command(BaseCommand):
                 release_notes=options["release_notes"],
                 erp_minimo=options["erp_minimo"],
             )
-        except (ValueError, ValidationError) as exc:
+        except (ValueError, ValidationError, EnvioNaoEnfileirado) as exc:
             raise CommandError(str(exc)) from exc
 
         action = "Criada" if created else "Atualizada"

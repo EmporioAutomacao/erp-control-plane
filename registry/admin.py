@@ -393,6 +393,12 @@ class VersaoAgenteAdmin(ModelAdmin):
     search_fields = ['versao']
     readonly_fields = ['criado_em']
 
+    def has_delete_permission(self, request, obj=None):
+        # Versão não se exclui: a verificação automática do GitHub a cadastraria de novo (ativa) se fosse a
+        # mais recente, e a exclusão apaga em silêncio a curadoria dos clientes. Para retirar uma versão,
+        # desmarque "Ativo" -- nada a reativa sozinho.
+        return False
+
     def get_urls(self):
         urls = super().get_urls()
         return [
@@ -401,7 +407,18 @@ class VersaoAgenteAdmin(ModelAdmin):
 
     def _view_verificar_github(self, request):
         from django.contrib import messages
+        from django.core.exceptions import PermissionDenied
         from .github_releases import sync_versoes_from_github
+
+        # Grava no catálogo: só por POST (formulário com CSRF) e para quem pode cadastrar e alterar versões.
+        if request.method != 'POST':
+            self.message_user(
+                request, 'Nada foi verificado: use o botão "Verificar novas versões no GitHub" desta tela.',
+                level=messages.WARNING,
+            )
+            return redirect('admin:registry_versaoagente_changelist')
+        if not (self.has_add_permission(request) and self.has_change_permission(request)):
+            raise PermissionDenied
 
         try:
             resultado = sync_versoes_from_github()
@@ -421,6 +438,14 @@ class VersaoAgenteAdmin(ModelAdmin):
 
         for versao, motivo in resultado['ignoradas']:
             self.message_user(request, f'Release v{versao} ignorado: {motivo}', level=messages.WARNING)
+        for versao, motivo in resultado.get('envio_falhou', []):
+            self.message_user(
+                request,
+                f'v{versao} foi gravada no catálogo, mas o envio aos clientes não foi enfileirado ({motivo}). '
+                'Reenvie pelo botão Sincronizar Versões em cada cliente com atualização automática e em cada um que '
+                'cura esta versão (o filtro "Atualização automática" da lista de Clientes ajuda a achar).',
+                level=messages.ERROR,
+            )
 
         return redirect('admin:registry_versaoagente_changelist')
 

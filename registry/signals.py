@@ -3,11 +3,22 @@ from django.db.models.signals import post_save, pre_save
 from django.dispatch import receiver
 
 
+def _enfileirar_apos_commit(task, *args):
+    """Enfileira a task só depois do commit da transação em curso (na hora, se não houver).
+
+    O admin salva dentro de `transaction.atomic` (e `update_or_create` abre a sua). Com `.delay()` direto,
+    o worker pode rodar antes do commit e ler o estado antigo: o push de versões compara com o último envio
+    (`ha_novidade`) e descarta o envio como "sem novidade" -- a versão nova nunca chega ao ERP --, o push
+    de plano manda o snapshot velho e o provisionamento não acha o cliente (ou lê os módulos ainda vazios,
+    pois o M2M é salvo depois do post_save)."""
+    transaction.on_commit(lambda: task.delay(*args))
+
+
 @receiver(post_save, sender='registry.Cliente')
 def cliente_criado(sender, instance, created, **kwargs):
     if created and instance.status == 'aguardando_provisao':
         from .tasks import task_provisionar_cliente
-        task_provisionar_cliente.delay(str(instance.pk))
+        _enfileirar_apos_commit(task_provisionar_cliente, str(instance.pk))
 
 
 @receiver(pre_save, sender='registry.Cliente')
@@ -47,7 +58,7 @@ def _cliente_auto_update_alterado(sender, instance, created, **kwargs):
         return
 
     from .tasks import task_sincronizar_versoes_agente
-    task_sincronizar_versoes_agente.delay(str(instance.pk))
+    _enfileirar_apos_commit(task_sincronizar_versoes_agente, str(instance.pk))
 
 
 @receiver(post_save, sender='registry.Cliente')
@@ -70,7 +81,7 @@ def _cliente_plano_ou_status_alterado(sender, instance, created, **kwargs):
         return
 
     from .tasks import task_sincronizar_plano_cliente
-    task_sincronizar_plano_cliente.delay(str(instance.pk))
+    _enfileirar_apos_commit(task_sincronizar_plano_cliente, str(instance.pk))
 
 
 @receiver(post_save, sender='registry.Cliente')
@@ -92,7 +103,7 @@ def _cliente_entrou_ou_saiu_do_ar(sender, instance, created, **kwargs):
     else:
         return
     cliente_id = str(instance.pk)
-    transaction.on_commit(lambda: task.delay(cliente_id))
+    _enfileirar_apos_commit(task, cliente_id)
 
 
 def versoes_permitidas_changed(sender, instance, action, **kwargs):
@@ -115,7 +126,7 @@ def versoes_permitidas_changed(sender, instance, action, **kwargs):
         return
 
     from .tasks import task_sincronizar_versoes_agente
-    task_sincronizar_versoes_agente.delay(str(instance.pk))
+    _enfileirar_apos_commit(task_sincronizar_versoes_agente, str(instance.pk))
 
 
 def modulos_ativos_changed(sender, instance, action, **kwargs):
@@ -135,7 +146,7 @@ def modulos_ativos_changed(sender, instance, action, **kwargs):
         return
 
     from .tasks import task_sincronizar_plano_cliente
-    task_sincronizar_plano_cliente.delay(str(instance.pk))
+    _enfileirar_apos_commit(task_sincronizar_plano_cliente, str(instance.pk))
 
 
 @receiver(post_save, sender='registry.VersaoAgente')
@@ -165,4 +176,4 @@ def versao_agente_atualizada(sender, instance, created, **kwargs):
     )
 
     for cliente_id in set(auto) | set(curados):
-        task_sincronizar_versoes_agente.delay(str(cliente_id))
+        _enfileirar_apos_commit(task_sincronizar_versoes_agente, str(cliente_id))

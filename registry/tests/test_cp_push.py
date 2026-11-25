@@ -104,7 +104,8 @@ class ToggleClienteTests(_Base):
         self.delay.reset_mock()
 
         cliente.atualizacao_automatica_agente = True
-        cliente.save()
+        with self.captureOnCommitCallbacks(execute=True):
+            cliente.save()
 
         self.delay.assert_called_once_with(str(cliente.pk))
 
@@ -113,7 +114,8 @@ class ToggleClienteTests(_Base):
         self.delay.reset_mock()
 
         cliente.atualizacao_automatica_agente = False
-        cliente.save()
+        with self.captureOnCommitCallbacks(execute=True):
+            cliente.save()
 
         self.delay.assert_called_once_with(str(cliente.pk))
 
@@ -122,7 +124,8 @@ class ToggleClienteTests(_Base):
         self.delay.reset_mock()
 
         cliente.nome = "outro nome"
-        cliente.save()
+        with self.captureOnCommitCallbacks(execute=True):
+            cliente.save()
 
         self.delay.assert_not_called()
 
@@ -131,9 +134,23 @@ class ToggleClienteTests(_Base):
         self.delay.reset_mock()
 
         cliente.atualizacao_automatica_agente = True
-        cliente.save()
+        with self.captureOnCommitCallbacks(execute=True):
+            cliente.save()
 
         self.delay.assert_not_called()
+
+    def test_mudar_a_curadoria_dispara_sincronizacao_depois_do_commit(self):
+        cliente = self._cliente("t5", auto=False)
+        v = _versao("1.8.0")
+        self.delay.reset_mock()
+
+        with self.captureOnCommitCallbacks(execute=False) as callbacks:
+            cliente.versoes_permitidas.add(v)
+            self.delay.assert_not_called()
+        for callback in callbacks:
+            callback()
+
+        self.delay.assert_called_once_with(str(cliente.pk))
 
 
 class VersaoAgenteCatalogoTests(_Base):
@@ -142,7 +159,8 @@ class VersaoAgenteCatalogoTests(_Base):
         manual = self._cliente("va-manual", auto=False)
         self.delay.reset_mock()
 
-        _versao("2.0.0")  # created=True
+        with self.captureOnCommitCallbacks(execute=True):
+            _versao("2.0.0")  # created=True
 
         chamados = {c.args[0] for c in self.delay.call_args_list}
         self.assertIn(str(auto.pk), chamados)
@@ -152,7 +170,8 @@ class VersaoAgenteCatalogoTests(_Base):
         self._cliente("va-auto-nosecret", auto=True, secret="")
         self.delay.reset_mock()
 
-        _versao("2.1.0")
+        with self.captureOnCommitCallbacks(execute=True):
+            _versao("2.1.0")
 
         self.delay.assert_not_called()
 
@@ -164,10 +183,25 @@ class VersaoAgenteCatalogoTests(_Base):
         self.delay.reset_mock()
 
         v.release_notes = "corrigido"
-        v.save()
+        with self.captureOnCommitCallbacks(execute=True):
+            v.save()
 
         chamados = {c.args[0] for c in self.delay.call_args_list}
         self.assertEqual(chamados, {str(auto.pk), str(cura.pk)})
+
+    def test_push_so_e_enfileirado_depois_do_commit(self):
+        """Sem on_commit o worker podia rodar antes do commit, nao ver a versao nova e descartar o
+        push como "sem novidade" -- a versao nunca chegava ao ERP dos clientes automaticos."""
+        auto = self._cliente("oc-auto", auto=True)
+        self.delay.reset_mock()
+
+        with self.captureOnCommitCallbacks(execute=False) as callbacks:
+            _versao("2.2.0")
+            self.delay.assert_not_called()
+
+        for callback in callbacks:
+            callback()
+        self.assertIn(str(auto.pk), {c.args[0] for c in self.delay.call_args_list})
 
 
 class SincronizarLogTests(_Base):
