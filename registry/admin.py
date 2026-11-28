@@ -829,6 +829,8 @@ class ClienteAdmin(ModelAdmin):
             path('<pk>/sincronizar-plano/', self.admin_site.admin_view(self._view_sincronizar_plano), name='registry_cliente_sincronizar_plano'),
             path('<pk>/sincronizacoes/<int:sync_id>/status/', self.admin_site.admin_view(self._view_status_sincronizacao), name='registry_cliente_sincronizacao_status'),
             path('<pk>/coletar-versoes/', self.admin_site.admin_view(self._view_coletar_versoes), name='registry_cliente_coletar_versoes'),
+            path('<pk>/atualizar-agente/', self.admin_site.admin_view(self._view_atualizar_agente), name='registry_cliente_atualizar_agente'),
+            path('<pk>/cancelar-atualizacao-agente/', self.admin_site.admin_view(self._view_cancelar_atualizacao_agente), name='registry_cliente_cancelar_atualizacao_agente'),
             path('<pk>/backup/', self.admin_site.admin_view(self._view_backup), name='registry_cliente_backup'),
             path('<pk>/backup/upload/', self.admin_site.admin_view(self._view_upload_backup), name='registry_cliente_backup_upload'),
             path('<pk>/backups/<int:backup_id>/download/', self.admin_site.admin_view(self._view_download_backup), name='registry_cliente_backup_download'),
@@ -1131,6 +1133,110 @@ class ClienteAdmin(ModelAdmin):
             f'Coleta de versões disparada para "{cliente.slug}" — a página recarrega em alguns segundos.',
         )
         return redirect(reverse('admin:registry_cliente_change', args=[pk]) + '?coletando=1')
+
+    def _url_aba_versoes(self, pk):
+        from django.urls import reverse
+        return reverse('admin:registry_cliente_change', args=[pk]) + '?coletando=1'
+
+    def _view_atualizar_agente(self, request, pk):
+        """⇪ Atualizar SyncAgent/PDV: GET confirma (versão + modo), POST pede ao ERP.
+        `instalacao` (GET/POST) = uma instalação; sem ele, todas."""
+        from django.contrib import messages
+        from django.core.exceptions import PermissionDenied
+        from . import cp_atualizacao_agente as atz
+        from .tasks import task_coletar_versoes_cliente
+
+        cliente = get_object_or_404(Cliente, pk=pk)
+        if not self.has_change_permission(request, cliente):
+            raise PermissionDenied
+        if not cliente.integracao_secret:
+            messages.warning(
+                request,
+                'Este cliente ainda não tem um segredo de integração gerado. '
+                'Clique em "⚙ Aplicar Configurações" primeiro e tente de novo.',
+            )
+            return redirect('admin:registry_cliente_change', pk)
+        if _bloqueado_por_migracao(request, cliente):
+            return redirect('admin:registry_cliente_change', pk)
+
+        instance_id = (request.POST.get('instalacao') or request.GET.get('instalacao') or '').strip()
+        instalacoes = list(cliente.instalacoes_agente.all())
+        if instance_id:
+            instalacoes = [i for i in instalacoes if i.instance_id == instance_id]
+            if not instalacoes:
+                messages.error(request, 'Instalação não encontrada — clique em "🔄 Verificar versões agora".')
+                return redirect('admin:registry_cliente_change', pk)
+        versoes_ok = atz.versoes_disponiveis(cliente)
+
+        if request.method == 'POST':
+            versao = (request.POST.get('versao') or '').strip()
+            modo = (request.POST.get('modo') or 'confirm').strip()
+            alvo = [instance_id] if instance_id else None
+            try:
+                pedidas, ignoradas = atz.solicitar(
+                    cliente, versao, modo, instance_ids=alvo, iniciada_por=request.user)
+            except atz.Recusa as exc:
+                messages.error(request, f'Atualização não pedida: {exc}')
+                return redirect(request.get_full_path())
+            onde = (instalacoes[0].installation_label or instance_id) if instance_id else 'todas as instalações'
+            self.log_change(request, cliente,
+                            f'Pediu atualização do SyncAgent/PDV para {versao} ({atz.MODOS[modo]}) — {onde}.')
+            if pedidas:
+                messages.success(
+                    request,
+                    f'Atualização para {versao} ({atz.MODOS[modo]}) pedida em {pedidas} instalação(ões). '
+                    'O agente recebe no próximo contato com o ERP (cerca de 30 s).',
+                )
+            else:
+                messages.warning(request, f'Nenhuma instalação recebeu o pedido para {versao}.')
+            if ignoradas:
+                messages.info(request, 'Ignoradas: ' + '; '.join(f'{n} ({m})' for n, m in ignoradas))
+            task_coletar_versoes_cliente.delay(str(pk))
+            return redirect(self._url_aba_versoes(pk))
+
+        sugerida = versoes_ok[0].versao if versoes_ok else ''
+        linhas = [{
+            'inst': i,
+            'ignorada': (not i.active and 'instalação inativa')
+                        or (sugerida and atz.ja_atualizada(i, sugerida) and f'já está na {sugerida} ou acima')
+                        or '',
+        } for i in instalacoes]
+        context = {
+            **self.admin_site.each_context(request),
+            'title': 'Atualizar SyncAgent/PDV',
+            'cliente': cliente,
+            'versoes': versoes_ok,
+            'sugerida': sugerida,
+            'linhas': linhas,
+            'instance_id': instance_id,
+            'modos': atz.MODOS,
+        }
+        return render(request, 'registry/admin_atualizar_agente.html', context)
+
+    def _view_cancelar_atualizacao_agente(self, request, pk):
+        from django.contrib import messages
+        from django.core.exceptions import PermissionDenied
+        from django.http import HttpResponseNotAllowed
+        from . import cp_atualizacao_agente as atz
+        from .tasks import task_coletar_versoes_cliente
+
+        if request.method != 'POST':
+            return HttpResponseNotAllowed(['POST'])
+        cliente = get_object_or_404(Cliente, pk=pk)
+        if not self.has_change_permission(request, cliente):
+            raise PermissionDenied
+        instance_id = (request.POST.get('instalacao') or '').strip()
+        try:
+            n = atz.cancelar(cliente, [instance_id] if instance_id else None)
+        except atz.Recusa as exc:
+            messages.error(request, f'Cancelamento não feito: {exc}')
+            return redirect('admin:registry_cliente_change', pk)
+        self.log_change(request, cliente,
+                        f'Cancelou a atualização pendente do SyncAgent/PDV — {instance_id or "todas as instalações"}.')
+        messages.success(request, f'Atualização pendente cancelada em {n} instalação(ões).'
+                         if n else 'Não havia atualização pendente para cancelar.')
+        task_coletar_versoes_cliente.delay(str(pk))
+        return redirect(self._url_aba_versoes(pk))
 
     def _view_configurar_cloudflare(self, request, pk):
         from django.contrib import messages
@@ -1641,32 +1747,41 @@ class ClienteAdmin(ModelAdmin):
             '</table>'
         )
 
+        pode_atualizar = bool(obj.integracao_secret)
+        url_atualizar = reverse('admin:registry_cliente_atualizar_agente', args=[obj.pk])
+        url_cancelar = reverse('admin:registry_cliente_cancelar_atualizacao_agente', args=[obj.pk])
+
         tabela = ''
         if instalacoes:
             linhas = ''
             for i in instalacoes:
+                celula_atz = self._celula_atualizacao_agente(i, pode_atualizar, url_atualizar, url_cancelar)
                 bg, fg, lbl = self._CONN_CORES.get(i.connectivity, self._CONN_CORES['unknown'])
                 visto = (timezone.localtime(i.last_seen_at).strftime('%d/%m %H:%M')
                          if i.last_seen_at else '—')
                 ver = escape(i.agent_version or '?')
-                marca_inativa = '' if i.active else " <small style=\"color:#b71c1c;\">inativa</small>"
+                marca_inativa = '' if i.active else (
+                    ' <span style="background:#ffebee;color:#b71c1c;padding:2px 8px;border-radius:12px;'
+                    'font-size:11px;font-weight:600;margin-left:4px;">inativa</span>')
                 linhas += (
                     '<tr>'
-                    f'<td style="padding:4px 10px;border-top:1px solid #eee;">{escape(i.installation_label or i.instance_id)}</td>'
-                    f'<td style="padding:4px 10px;border-top:1px solid #eee;">{ver}</td>'
-                    f'<td style="padding:4px 10px;border-top:1px solid #eee;">{ver}</td>'
-                    f'<td style="padding:4px 10px;border-top:1px solid #eee;color:#666;">{visto}</td>'
-                    f'<td style="padding:4px 10px;border-top:1px solid #eee;">'
+                    f'<td style="padding:4px 10px;border-top:1px solid #eee;vertical-align:middle;">{escape(i.installation_label or i.instance_id)}</td>'
+                    f'<td style="padding:4px 10px;border-top:1px solid #eee;vertical-align:middle;">{ver}</td>'
+                    f'<td style="padding:4px 10px;border-top:1px solid #eee;vertical-align:middle;">{ver}</td>'
+                    f'<td style="padding:4px 10px;border-top:1px solid #eee;vertical-align:middle;color:#666;">{visto}</td>'
+                    f'<td style="padding:4px 10px;border-top:1px solid #eee;vertical-align:middle;white-space:nowrap;">'
                     f'<span style="background:{bg};color:{fg};padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600;">{lbl}</span>'
                     f'{marca_inativa}</td>'
+                    f'<td style="padding:4px 10px;border-top:1px solid #eee;vertical-align:middle;white-space:nowrap;">{celula_atz}</td>'
                     '</tr>'
                 )
             tabela = (
-                '<table style="margin-top:12px;border-collapse:collapse;font-size:12px;min-width:520px;">'
+                '<table style="margin-top:12px;border-collapse:collapse;font-size:12px;width:100%;">'
                 '<tr style="text-align:left;color:#888;">'
                 '<th style="padding:4px 10px;">Instalação</th><th style="padding:4px 10px;">SyncAgent</th>'
                 '<th style="padding:4px 10px;">PDV Local</th><th style="padding:4px 10px;">Visto por último</th>'
-                '<th style="padding:4px 10px;">Conectividade</th></tr>'
+                '<th style="padding:4px 10px;">Conectividade</th>'
+                '<th style="padding:4px 10px;">Atualização</th></tr>'
                 f'{linhas}</table>'
             )
 
@@ -1674,6 +1789,21 @@ class ClienteAdmin(ModelAdmin):
         botao = (
             f'<a href="{url}" style="display:inline-block;margin-top:12px;padding:6px 14px;background:#417690;'
             f'color:#fff;border-radius:4px;text-decoration:none;font-size:13px;">🔄 Verificar versões agora</a>'
+        )
+        if pode_atualizar and instalacoes:
+            botao += (
+                f'<a href="{url_atualizar}" style="display:inline-block;margin:12px 0 0 8px;padding:6px 14px;'
+                'background:#2563eb;color:#fff;border-radius:4px;text-decoration:none;font-size:13px;">'
+                '⇪ Atualizar todas</a>'
+            )
+        # A página está dentro do <form> do admin: o Cancelar (POST) é montado por JS, CSRF do cookie.
+        script_cancelar = (
+            '<script>window.cancelarAtualizacaoAgente=function(url,inst,nome){'
+            'if(!confirm("Cancelar a atualização pendente de "+nome+"?"))return;'
+            'var f=document.createElement("form");f.method="post";f.action=url;'
+            'function c(n,v){var t=document.createElement("input");t.type="hidden";t.name=n;t.value=v;f.appendChild(t);}'
+            'c("csrfmiddlewaretoken",(document.cookie.match(/csrftoken=([^;]+)/)||[])[1]||"");'
+            'c("instalacao",inst);document.body.appendChild(f);f.submit();};</script>'
         )
 
         # ?coletando=1 -> a task acabou de ser disparada; recarrega uma vez.
@@ -1686,9 +1816,45 @@ class ClienteAdmin(ModelAdmin):
             '})();</script>'
         )
 
-        return format_html('{}{}{}{}{}', mark_safe(cab), mark_safe(resumo),
-                           mark_safe(tabela), mark_safe(botao), mark_safe(script))
+        # id usado pelo admin_custom.css para tirar o max-w-2xl do .readonly do Unfold (ocupa a largura toda).
+        return format_html('<div id="cp-versao-atual">{}{}{}{}{}{}</div>', mark_safe(cab), mark_safe(resumo),
+                           mark_safe(tabela), mark_safe(botao), mark_safe(script), mark_safe(script_cancelar))
     versao_atual.short_description = 'ERP / SyncAgent / PDV em execução'
+
+    def _celula_atualizacao_agente(self, inst, pode_atualizar, url_atualizar, url_cancelar):
+        """Coluna Atualização da tabela de instalações: pedido pendente (+ Cancelar) ou ⇪ Atualizar."""
+        import json
+        from urllib.parse import urlencode
+        from django.utils import timezone
+
+        if inst.atualizacao_pendente_versao:
+            modo = 'imediata' if inst.atualizacao_pendente_modo == 'auto' else 'com confirmação'
+            detalhes = []
+            if inst.atualizacao_pendente_em:
+                detalhes.append('pedida em ' + timezone.localtime(inst.atualizacao_pendente_em).strftime('%d/%m %H:%M'))
+            if inst.atualizacao_pendente_agendada_para:
+                detalhes.append('agendada pela loja para '
+                                + timezone.localtime(inst.atualizacao_pendente_agendada_para).strftime('%d/%m %H:%M'))
+            elif inst.atualizacao_pendente_apresentada_em:
+                detalhes.append('aviso mostrado na loja em '
+                                + timezone.localtime(inst.atualizacao_pendente_apresentada_em).strftime('%d/%m %H:%M'))
+            html = (
+                f'<span title="{escape(" · ".join(detalhes))}" style="background:#e3f2fd;color:#1565c0;'
+                'padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600;">'
+                f'⏳ {escape(inst.atualizacao_pendente_versao)} · {modo}</span>'
+            )
+            if pode_atualizar:
+                nome = inst.installation_label or inst.instance_id
+                args = escape(f'{json.dumps(url_cancelar)},{json.dumps(inst.instance_id)},{json.dumps(nome)}')
+                html += (
+                    f' <a href="#" onclick="cancelarAtualizacaoAgente({args});return false;" '
+                    'style="font-size:11px;color:#b71c1c;margin-left:6px;vertical-align:middle;">✖ Cancelar</a>'
+                )
+            return html
+        if not pode_atualizar or not inst.active:
+            return '<span style="color:#bbb;">—</span>'
+        href = escape(f'{url_atualizar}?{urlencode({"instalacao": inst.instance_id})}')
+        return f'<a href="{href}" style="font-size:12px;color:#2563eb;font-weight:600;">⇪ Atualizar</a>'
 
     def lista_backups(self, obj):
         if not obj.pk:

@@ -20,7 +20,7 @@ Repo `d:\GitHub\ararasuite\erp`. Usa a skill `erp-release-docker` (commit + buil
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File skills/erp-release-docker/scripts/release_docker.ps1 `
-  -CreateNewVersion `
+  -Bump minor `
   -CommitMessage "Endpoint GET /v1/cp/status: versao do ERP + instalacoes do SyncAgent/PDV pro CP"
 ```
 

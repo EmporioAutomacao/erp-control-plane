@@ -37,3 +37,9 @@
     color: oklch(55% .015 264) !important;
     border-color: oklch(35% .02 264) !important;
 }
+
+/* Aba Versões do Cliente: o bloco "ERP / SyncAgent / PDV em execução" ocupa a largura
+   toda (o Unfold limita campos somente leitura a max-w-2xl). */
+.readonly:has(#cp-versao-atual) {
+    max-width: none;
+}

@@ -118,6 +118,12 @@ class ColetorVersoes:
                     'last_seen_at': self._parse_dt(item.get('last_seen_at')),
                     'active': bool(item.get('active', True)),
                     'connectivity': str(item.get('connectivity') or '')[:20],
+                    # ERP sem os campos (antigo) -> vazio = "sem pedido pendente".
+                    'atualizacao_pendente_versao': str(item.get('pending_update_version') or '')[:80],
+                    'atualizacao_pendente_modo': str(item.get('pending_update_confirmation_mode') or '')[:10],
+                    'atualizacao_pendente_em': self._parse_dt(item.get('pending_update_requested_at')),
+                    'atualizacao_pendente_apresentada_em': self._parse_dt(item.get('pending_update_presented_at')),
+                    'atualizacao_pendente_agendada_para': self._parse_dt(item.get('pending_update_scheduled_at')),
                 },
             )
         self.cliente.instalacoes_agente.exclude(instance_id__in=vistos).delete()

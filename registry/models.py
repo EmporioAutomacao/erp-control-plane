@@ -491,6 +491,19 @@ class InstalacaoAgente(models.Model):
     last_seen_at = models.DateTimeField(null=True, blank=True, verbose_name='Visto por último')
     active = models.BooleanField(default=True, verbose_name='Ativa')
     connectivity = models.CharField(max_length=20, blank=True, verbose_name='Conectividade')
+    # Pedido de atualização pendente no ERP (SyncInstallation.pending_update_*),
+    # lido do /v1/cp/status. Vazio = nenhum pedido (ou ERP antigo, sem os campos).
+    # O pedido nasce no botão "⇪ Atualizar" (registry.cp_atualizacao_agente).
+    atualizacao_pendente_versao = models.CharField(
+        max_length=80, blank=True, verbose_name='Atualização pendente para')
+    atualizacao_pendente_modo = models.CharField(
+        max_length=10, blank=True, verbose_name='Modo da atualização pendente',
+        help_text='confirm = a loja confirma no Tray (ou instala sozinho em 5 min); auto = imediata.')
+    atualizacao_pendente_em = models.DateTimeField(null=True, blank=True, verbose_name='Pedida em')
+    atualizacao_pendente_apresentada_em = models.DateTimeField(
+        null=True, blank=True, verbose_name='Aviso mostrado na loja em')
+    atualizacao_pendente_agendada_para = models.DateTimeField(
+        null=True, blank=True, verbose_name='Agendada pela loja para')
     atualizado_em = models.DateTimeField(auto_now=True)
 
     class Meta:

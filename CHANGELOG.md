@@ -1,0 +1,34 @@
+# Changelog - Control Plane AraraSuite
+
+Versionamento semantico `MAJOR.MINOR.PATCH`, igual ao contrato `sync` e ao SyncAgent:
+
+- **MAJOR**: mudanca incompativel (acao manual na implantacao, algo removido/renomeado que cliente, CP ou
+  SyncAgent usam, ou ordem obrigatoria de implantacao que quebra quem nao seguir).
+- **MINOR**: recurso novo compativel (tela, campo, endpoint, migration aditiva). Recurso + correcao = MINOR.
+- **PATCH**: so correcao.
+
+Uma entrada por versao, a mais nova no topo: o que mudou em poucas linhas e a ordem de implantacao quando houver
+par com o ERP ou o SyncAgent. O detalhe continua na doc de release de cada versao (`docs/registry/release-*.md`).
+
+Ate `0.0.64` a versao so somava 1 no ultimo numero; o primeiro release no padrao novo e `1.0.0`.
+
+## [1.0.0] - 2026-11-28
+- Primeiro release no versionamento semantico (`docs/registry/versionamento-semantico-releases.md`).
+- Atualizar o SyncAgent/PDV pelo painel: na aba Versoes do Cliente, botao Atualizar por instalacao e
+  Atualizar todas, com escolha da versao e do modo (com confirmacao da loja ou imediata), pedido pendente
+  na tabela com Cancelar; bloco da aba ocupa a largura toda (migration `0038`, aditiva).
+- **Ordem:** ERP com `/v1/cp/agent-update:request|cancel` antes; com ERP antigo o pedido volta com
+  "atualize o ERP" e nada muda. SyncAgent sem mudanca.
+- Doc: `docs/registry/release-atualizar-syncagent-pelo-cp.md`.
+
+## [0.0.64] - 2026-11-25
+- Verificacao automatica das versoes novas do SyncAgent no GitHub a cada 30 min (migration `0037`): so
+  versoes maiores que a maior do catalogo; clientes automaticos recebem na hora.
+- Signals enfileiram tasks so apos o commit; cadastro pela landing ja com os modulos do plano; botao do
+  GitHub sem reativar versao aposentada nem regravar sem mudanca (POST com permissao); exclusao de versao
+  bloqueada.
+- Sem ordem de implantacao. Doc: `docs/registry/release-verificacao-automatica-versoes-syncagent.md`.
+
+## [0.0.63] - 2026-11-24
+- Servidor MCP do ERP por cliente (servico `<slug>_mcp`, ligado pelo modulo Agentes).
+- Doc: `docs/registry/release-servico-mcp-clientes.md`.

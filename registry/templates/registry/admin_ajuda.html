@@ -1001,6 +1001,14 @@
     <div class="ajuda-alert" style="margin-top:10px;">
       🔄 <strong>Atalho: "Atualização automática"</strong> — no lugar de repetir o passo 2 a cada release, marque a caixa <strong>"Atualização automática"</strong> na aba "Versões do SyncAgent/PDV" do cliente. Com ela ligada o CP manda <strong>todo o catálogo de versões ativas</strong> pro ERP daquele cliente e mantém sincronizado sozinho — cada nova versão descoberta no GitHub (passo 1, inclusive pela verificação automática a cada 30 min) entra na hora. A lista "Versões permitidas" fica ignorada (mas guardada, volta a valer se desligar). A bandeja continua igual pro dono da loja: <strong>ele ainda abre "Atualizar App" e confirma</strong>, só que a versão mais nova compatível já vem pré-selecionada. As travas de downgrade e de ERP mínimo continuam valendo.
     </div>
+    <div class="ajuda-alert" style="margin-top:10px;">
+      ⇪ <strong>Atualizar pelo painel (sem esperar a loja)</strong> — na aba <strong>Versões</strong> do Cliente, a tabela de instalações tem <strong>⇪ Atualizar</strong> em cada linha e há o botão <strong>⇪ Atualizar todas</strong>. Escolha a versão (só as que o cliente pode usar; a mais nova vem selecionada) e o modo:
+      <ul style="margin:6px 0 0 18px;">
+        <li><strong>Com confirmação</strong> — o Tray avisa a loja, que instala agora ou agenda; sem resposta, instala sozinho em 5 minutos.</li>
+        <li><strong>Imediata</strong> — instala no próximo contato com o ERP (cerca de 30 s), sem perguntar. Fecha o PDV durante a instalação.</li>
+      </ul>
+      O pedido fica no ERP do cliente e a coluna <strong>Atualização</strong> mostra <strong>⏳ versão · modo</strong> até o agente reportar a versão nova (com <strong>✖ Cancelar</strong> enquanto isso). Instalação inativa ou já na versão escolhida (ou acima) é ignorada. Se a curadoria mudou desde o último envio, o painel publica as versões no ERP antes do pedido. Exige ERP com a rota <code>/v1/cp/agent-update</code>; ERP antigo responde "atualize o ERP".
+    </div>
     <table class="ajuda-table" style="margin-top:10px;">
       <tr><th>Situação</th><th>Causa</th><th>Correção</th></tr>
       <tr>
