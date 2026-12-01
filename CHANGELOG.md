@@ -12,6 +12,11 @@ par com o ERP ou o SyncAgent. O detalhe continua na doc de release de cada versa
 
 Ate `0.0.64` a versao so somava 1 no ultimo numero; o primeiro release no padrao novo e `1.0.0`.
 
+## [1.1.0] - 2026-12-01
+- Catalogo de modulos ganha `frota` (Frota), criado no boot por `carregar_dados_iniciais`; nao entra em nenhum
+  plano sozinho. Detalhe em `docs/registry/release-modulo-frota.md`.
+- **Ordem:** CP antes ou junto do ERP `1.8.0`; liberar o modulo para ERP mais antigo nao tem efeito.
+
 ## [1.0.0] - 2026-11-28
 - Primeiro release no versionamento semantico (`docs/registry/versionamento-semantico-releases.md`).
 - Atualizar o SyncAgent/PDV pelo painel: na aba Versoes do Cliente, botao Atualizar por instalacao e

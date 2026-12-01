@@ -101,6 +101,16 @@
 },
 {
   "model": "registry.modulo",
+  "pk": "frota",
+  "fields": {
+    "nome": "Frota",
+    "descricao": "Veículos, motoristas, quilometragem, abastecimentos, manutenções, documentos, despesas, alertas de vencimento e dashboard de custos.",
+    "preco_mensal": "0.00",
+    "ativo": true
+  }
+},
+{
+  "model": "registry.modulo",
   "pk": "marketing",
   "fields": {
     "nome": "Marketing",
