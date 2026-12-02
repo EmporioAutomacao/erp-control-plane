@@ -158,6 +158,22 @@ cujo agente renovou o token no destino precisarão de novo código de ativação
 2. `docker service ps {slug}_web {slug}_cron {slug}_db` no manager.
 3. Corrigir no destino (roteamento, MTU, serviço) sempre que possível.
 
+### "Destino diferente da origem" só na contagem de uma tabela
+
+Se o destino tem **mais** linhas que a origem numa tabela e o resto confere, suspeite de índice
+desatualizado/corrompido na origem: um `count(*)` comum pode usar Index Only Scan e contar menos do que o
+`pg_dump` (varredura sequencial do heap) exporta. Desde 2026-12-02 `registry/volumes.py::manifesto_banco`
+conta com `PGOPTIONS_CONTAGEM` (index/index-only/bitmap scan desligados), então origem e destino leem o heap do
+mesmo jeito. Caso real: `vendas_venda_corrompida_20261001` 87979 ≠ 93656 (sobra da reconstrução de
+`vendas_venda` — ver `erp/docs/padroes/corrupcao-heap-hot-chain-multixact.md`). Conferir na origem:
+
+```bash
+docker exec -e PGOPTIONS='-c enable_indexonlyscan=off -c enable_indexscan=off -c enable_bitmapscan=off' \
+  {db_ctr} psql -U erp_{slug} -d erp_{slug} -c 'select count(*) from <tabela>'
+```
+
+Com o CP corrigido, basta rodar a migração de novo (a falha é antes do ponto sem volta, então ela foi revertida).
+
 ### Volumes residuais
 
 Após `concluida` (na origem) ou `revertida` (no destino), os volumes ficam no nó. Conferir e remover no nó

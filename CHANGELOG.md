@@ -12,6 +12,13 @@ par com o ERP ou o SyncAgent. O detalhe continua na doc de release de cada versa
 
 Ate `0.0.64` a versao so somava 1 no ultimo numero; o primeiro release no padrao novo e `1.0.0`.
 
+## [1.1.1] - 2026-12-02
+- Migracao entre servidores: a contagem de linhas do manifesto passa a ler o heap com varredura sequencial
+  (indices desligados via `PGOPTIONS`), igual ao `pg_dump`. Indice corrompido na origem fazia o destino parecer
+  "diferente" (caso `vendas_venda_corrompida_20261001` 87979 x 93656). Doc:
+  `docs/registry/release-contagem-manifesto-sem-indice.md`.
+- **Ordem:** so o CP; sem migration.
+
 ## [1.1.0] - 2026-12-01
 - Catalogo de modulos ganha `frota` (Frota), criado no boot por `carregar_dados_iniciais`; nao entra em nenhum
   plano sozinho. Detalhe em `docs/registry/release-modulo-frota.md`.

@@ -166,9 +166,10 @@ def manifesto_volume(slug, volume, com_hash=True, timeout=900):
     }
 
 
-def _psql(db_ctr, slug, sql, timeout=600):
+def _psql(db_ctr, slug, sql, timeout=600, pgoptions=None):
+    env = ['-e', f'PGOPTIONS={pgoptions}'] if pgoptions else []
     r = subprocess.run(
-        ['docker', 'exec', '-i', db_ctr, 'psql', '-v', 'ON_ERROR_STOP=1', '-At', '-F', '|',
+        ['docker', 'exec', '-i', *env, db_ctr, 'psql', '-v', 'ON_ERROR_STOP=1', '-At', '-F', '|',
          '-U', f'erp_{slug}', '-d', f'erp_{slug}'],
         input=sql, capture_output=True, text=True, timeout=timeout,
     )
@@ -190,10 +191,20 @@ def tamanho_banco(db_ctr, slug):
     return int(linhas[0]) if linhas else 0
 
 
+PGOPTIONS_CONTAGEM = '-c enable_indexonlyscan=off -c enable_indexscan=off -c enable_bitmapscan=off'
+
+
 def manifesto_banco(db_ctr, slug):
     """Contagem **exata** de linhas de cada tabela de usuário e hash de `django_migrations`.
 
     {'tabelas': {'schema.tabela': n, ...}, 'migrations': n, 'migrations_hash': sha256}
+
+    A contagem roda com varredura sequencial forçada (`PGOPTIONS_CONTAGEM`): é a mesma leitura do
+    heap que o `pg_dump` faz. Um `count(*)` comum pode escolher um Index Only Scan e, se o índice
+    estiver desatualizado/corrompido na origem, contar menos linhas do que o dump exporta — o
+    destino (índices recriados no restore) conta certo e a migração falha à toa. Caso real:
+    `vendas_venda_corrompida_20261001` 87979 (índice) ≠ 93656 (heap); ver
+    `erp/docs/padroes/corrupcao-heap-hot-chain-multixact.md` ("Pegadinha 1").
     """
     tabelas = _psql(
         db_ctr, slug,
@@ -205,7 +216,7 @@ def manifesto_banco(db_ctr, slug):
         sql = '\nUNION ALL\n'.join(
             f"SELECT '{t.replace(chr(39), chr(39) * 2)}', count(*) FROM {t}" for t in tabelas
         ) + ';'
-        for linha in _psql(db_ctr, slug, sql, timeout=1800):
+        for linha in _psql(db_ctr, slug, sql, timeout=1800, pgoptions=PGOPTIONS_CONTAGEM):
             nome, _, n = linha.rpartition('|')
             contagens[nome] = int(n)
     migrations = []

@@ -518,6 +518,35 @@ class UnicidadeTests(_Base):
         self.assertIn('G1', str(ctx.exception))
 
 
+class ManifestoBancoContagemTests(SimpleTestCase):
+    """A contagem força varredura sequencial: índice podre na origem não pode mentir o total."""
+
+    def test_so_a_contagem_desliga_indices(self):
+        from registry import volumes
+
+        saidas = iter([
+            'public.a\npublic.django_migrations\n',
+            'public.a|5\npublic.django_migrations|1\n',
+            'core.0001_initial\n',
+        ])
+        chamadas = []
+
+        def fake_run(cmd, **kwargs):
+            chamadas.append(cmd)
+            return SimpleNamespace(returncode=0, stdout=next(saidas), stderr='')
+
+        with patch('registry.volumes.subprocess.run', side_effect=fake_run):
+            man = volumes.manifesto_banco('ctr', 'loja')
+
+        self.assertEqual(man['tabelas'], {'public.a': 5, 'public.django_migrations': 1})
+        self.assertEqual(man['migrations'], 1)
+        env = [c[c.index('-e') + 1] if '-e' in c else None for c in chamadas]
+        self.assertEqual(env, [None, f'PGOPTIONS={volumes.PGOPTIONS_CONTAGEM}', None])
+        for opcao in ('enable_indexonlyscan=off', 'enable_indexscan=off', 'enable_bitmapscan=off'):
+            self.assertIn(opcao, volumes.PGOPTIONS_CONTAGEM)
+        self.assertLess(chamadas[1].index('-e'), chamadas[1].index('ctr'))
+
+
 class ComparacaoTests(SimpleTestCase):
     def test_identicos(self):
         self.assertEqual(migracao.comparar_manifestos(_manifesto(), _manifesto()), [])
