@@ -12,6 +12,17 @@ par com o ERP ou o SyncAgent. O detalhe continua na doc de release de cada versa
 
 Ate `0.0.64` a versao so somava 1 no ultimo numero; o primeiro release no padrao novo e `1.0.0`.
 
+## [1.2.0] - 2026-12-06
+- Destruir cliente com trava de seguranca: tela de confirmacao com motivo, slug digitado e senha do proprio
+  usuario (permissao `registry.destruir_cliente` ou superusuario; 5 senhas erradas bloqueiam 15 min). O ERP e
+  parado e um backup final vai para `arquivados/<slug>/<id>/` no bucket; o cliente so e destruido se o backup
+  estiver concluido, com SHA-256 e com o banco. Nova tela Clientes > Clientes destruidos (acompanhar, cancelar,
+  baixar), arquivo guardado no minimo 90 dias (migration `0040`). Acao em lote e "Excluir" do Django removidos.
+  Doc: `docs/registry/destruicao-cliente-segura.md`.
+- Hosts ganham "Recebe clientes novos" (migration `0039`): cliente novo (landing e admin) vai para o host
+  marcado com menos clientes; sem nenhum marcado, nada muda.
+- **Ordem:** so o CP; migrations aditivas.
+
 ## [1.1.1] - 2026-12-02
 - Migracao entre servidores: a contagem de linhas do manifesto passa a ler o heap com varredura sequencial
   (indices desligados via `PGOPTIONS`), igual ao `pg_dump`. Indice corrompido na origem fazia o destino parecer

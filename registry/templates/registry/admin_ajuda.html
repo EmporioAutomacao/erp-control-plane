@@ -449,9 +449,15 @@
         <td><span class="tag-ok">Preserva</span></td>
       </tr>
       <tr>
-        <td><span class="btn-demo" style="background:#ba2121;">Destruir</span></td>
+        <td><span class="btn-demo" style="background:#ba2121;">Destruir…</span></td>
         <td>
-          Remove o stack, aguarda 15s, <strong>apaga os volumes</strong> (<code>pgdata</code>, <code>media</code>, <code>backups</code>), apaga os arquivos em disco e deleta o registro do banco. <strong style="color:#b71c1c;">Ação irreversível.</strong>
+          Abre uma tela de confirmação: só <strong>superusuário</strong> ou quem tem a permissão <em>Pode destruir cliente</em>,
+          digitando a <strong>própria senha</strong>, o <strong>slug</strong> do cliente e o <strong>motivo</strong>
+          (5 senhas erradas bloqueiam por 15 min). Depois o ERP é parado e um <strong>backup final</strong> vai ao armazenamento;
+          só com ele concluído (com o banco) o stack, os volumes, a pasta e o cadastro são apagados. Se o backup falhar,
+          o ERP é religado e nada é apagado. O backup fica em <strong>Clientes → Clientes destruídos</strong> por
+          <strong>90 dias</strong> (dá para baixar; não pode ser apagado antes). Cliente nunca ativado é destruído sem backup.
+          Não há destruição em lote nem o "Excluir" padrão do Django. <strong style="color:#b71c1c;">Ação irreversível.</strong>
         </td>
         <td><span class="tag-no">Apaga tudo</span></td>
       </tr>
@@ -661,7 +667,7 @@
   <div class="ajuda-card">
     <h3>🔄 Recriar cliente do zero</h3>
     <ul>
-      <li>Clique em <strong>Destruir</strong> — remove stack, volumes e todos os dados.</li>
+      <li>Clique em <strong>Destruir…</strong>, informe motivo, slug e sua senha — o backup final é feito e guardado por 90 dias, depois stack, volumes e dados são removidos.</li>
       <li>Crie um novo cliente com o mesmo slug (ou diferente).</li>
       <li>O provisionamento dispara automaticamente.</li>
     </ul>
@@ -670,7 +676,7 @@
     <ul>
       <li><strong>Aplicar Configurações</strong> → não toca no banco <span class="tag-ok">seguro</span></li>
       <li><strong>Re-provisionar</strong> → preserva banco <span class="tag-ok">seguro c/ backup</span></li>
-      <li><strong>Destruir</strong> → apaga tudo <span class="tag-no">irreversível</span></li>
+      <li><strong>Destruir</strong> → apaga tudo (backup final guardado 90 dias) <span class="tag-no">irreversível</span></li>
     </ul>
   </div>
 
@@ -702,6 +708,7 @@
     <h3>🖥️ Hosts de infraestrutura e regiões</h3>
     <p>Cada cliente pode ser associado a um <strong>HostInfraestrutura</strong>. A <strong>Região</strong> do host define o placement do Docker Swarm (é o único campo do host usado pelo CP; nome, Swarm node ID e IP são informativos). CPUs, memória e disco <strong>não são digitados</strong>: vêm da verificação de status do host (CPUs/memória do Swarm, disco do worker do CP no nó) e aparecem nas colunas da lista:</p>
     <div class="ajuda-code">node.labels.region == {regiao}</div>
+    <p style="margin-top:8px;"><strong>Em qual host o cliente novo é criado:</strong> marque <strong>Recebe clientes novos</strong> nos hosts que devem receber clientes. O cadastro pelo site (<code>/comecar/</code>) usa, entre os hosts ativos marcados, o que tem <strong>menos clientes</strong> (cancelados não contam; um host <span class="tag-no">Offline</span> só é escolhido se todos os marcados estiverem Offline). Em <strong>Clientes → Adicionar</strong> o campo Host já vem com esse host, e dá para trocar. Sem nenhum host marcado, vale o primeiro host ativo (região e nome em ordem alfabética).</p>
     <p style="margin-top:8px;">As regiões são cadastradas em <strong>Infraestrutura → Regiões</strong>. O <strong>código</strong> (ex.: <code>hostinger</code>) é o valor do label no Swarm e não pode ser alterado depois de salvo; a tela da região mostra o comando pronto. Região com hosts não pode ser apagada — desative-a para tirá-la da lista do cadastro de hosts.</p>
     <p style="margin-top:8px;"><strong>Status do host</strong> (coluna na lista e seção no cadastro, verificado a cada 5 minutos e ao abrir o host): <span class="tag-ok">Online</span> = nó Ready/Active no Swarm e o worker do CP respondendo nele; <span class="tag-warn">Atenção</span> = funciona, mas com ressalva (nó em Drain, label ou IP diferente do cadastro, disco do Docker com menos de 15% livre, ARM, worker ainda sem resposta); <span class="tag-no">Offline</span> = nó fora do Swarm, Down ou worker sem responder há mais de 15 minutos (backups, restaurações e migrações nesse nó não andam). O detalhe mostra CPU/RAM reais, disco livre e quantos clientes rodam no nó. O Swarm node ID é preenchido sozinho quando a região tem um único nó.</p>
     <p style="margin-top:8px;"><strong>Disco por cliente</strong> (coluna <strong>Disco</strong> na lista de Clientes): quanto o cliente ocupa no servidor em que roda — banco de dados, mídia (arquivos enviados) e backups internos do ERP. Passe o mouse sobre o valor para ver o detalhe e a hora da medição. A medição é feita pelo worker do CP no nó junto com a verificação do host, <strong>no máximo a cada 30 minutos</strong>; a coluna pode ser ordenada para achar os maiores clientes. Não inclui os backups guardados no armazenamento (bucket). <span class="tag-warn">—</span> = ainda não medido ou nenhum dado do cliente encontrado no servidor do host (confira se o host está <span class="tag-ok">Online</span>). Volumes que sobraram no servidor antigo depois de uma migração não entram na conta.</p>

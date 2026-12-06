@@ -1,4 +1,5 @@
 import uuid
+from django.conf import settings
 from django.core.validators import RegexValidator
 from django.db import models
 
@@ -86,6 +87,11 @@ class HostInfraestrutura(models.Model):
         verbose_name='Região',
     )
     ativo = models.BooleanField(default=True)
+    recebe_novos_clientes = models.BooleanField(
+        'Recebe clientes novos', default=False,
+        help_text='Clientes novos (cadastro do site e sugestão no admin) vão para o host marcado com menos '
+                  'clientes. Sem nenhum marcado, vale o primeiro host ativo (região e nome em ordem alfabética).',
+    )
     observacoes = models.TextField(blank=True)
 
     # Sinalizador de saúde (registry/hosts.py): Swarm (manager) + resposta do worker do CP no nó.
@@ -247,6 +253,9 @@ class Cliente(models.Model):
         verbose_name_plural = 'Clientes'
         ordering = ['-criado_em']
         db_table = 'registry_cliente'
+        permissions = [
+            ('destruir_cliente', 'Pode destruir cliente (backup final arquivado por 90 dias)'),
+        ]
 
     def __str__(self):
         return f'{self.nome} ({self.slug})'
@@ -700,6 +709,7 @@ class BackupCliente(models.Model):
         ('automatico', 'Automático'),
         ('manual', 'Importado manualmente'),
         ('migracao', 'Migração de servidor'),
+        ('destruicao', 'Backup final antes da destruição'),
     ]
     cliente = models.ForeignKey(Cliente, on_delete=models.CASCADE, related_name='backups')
     criado_em = models.DateTimeField(auto_now_add=True)
@@ -742,6 +752,87 @@ class BackupCliente(models.Model):
         if self.tamanho_bytes < 1024 * 1024:
             return f'{self.tamanho_bytes / 1024:.1f} KB'
         return f'{self.tamanho_bytes / 1024 / 1024:.1f} MB'
+
+
+class DestruicaoCliente(models.Model):
+    """Pedido de destruição de um cliente e o arquivo do backup final (registry/destruicao.py).
+
+    Sobrevive ao `Cliente` (FK SET_NULL + cópia dos dados de identificação): é o que resta do
+    cliente depois de destruído. O backup final fica em `arquivados/` no bucket e o registro só
+    pode ser apagado (levando o objeto junto) depois de `arquivado_ate`.
+    """
+    DIAS_ARQUIVO = 90
+    STATUS_CHOICES = [
+        ('backup', 'Fazendo o backup final'),
+        ('destruindo', 'Destruindo'),
+        ('concluida', 'Concluída (backup arquivado)'),
+        ('erro', 'Falhou (cliente mantido)'),
+        ('cancelada', 'Cancelada (cliente mantido)'),
+    ]
+    STATUS_ATIVOS = ('backup', 'destruindo')
+
+    cliente = models.ForeignKey(
+        Cliente, null=True, blank=True, on_delete=models.SET_NULL, related_name='destruicoes',
+    )
+    cliente_uuid = models.UUIDField('ID do cliente')
+    slug = models.CharField(max_length=50)
+    nome = models.CharField(max_length=200)
+    cnpj = models.CharField(max_length=18, blank=True)
+    email_contato = models.CharField('e-mail de contato', max_length=254, blank=True)
+    plano = models.CharField(max_length=100, blank=True)
+    regiao = models.CharField('região', max_length=50, blank=True)
+    versao_erp = models.CharField('versão do ERP', max_length=20, blank=True)
+
+    motivo = models.TextField()
+    solicitada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+',
+    )
+    solicitada_por_nome = models.CharField('solicitada por (usuário)', max_length=150, blank=True)
+    solicitada_em = models.DateTimeField(auto_now_add=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='backup')
+
+    backup = models.ForeignKey(
+        BackupCliente, null=True, blank=True, on_delete=models.SET_NULL, related_name='+',
+    )
+    sem_backup = models.BooleanField(
+        default=False, help_text='Cliente nunca ativado (sem banco nem arquivos): destruído sem backup.',
+    )
+    arquivo_path = models.CharField('arquivo do backup final', max_length=500, blank=True)
+    tamanho_bytes = models.BigIntegerField(default=0)
+    sha256 = models.CharField('SHA-256 do arquivo', max_length=64, blank=True)
+    avisos_backup = models.TextField('avisos do backup', blank=True)
+    replicas_app = models.JSONField(
+        'réplicas antes da destruição', null=True, blank=True,
+        help_text='{"web": n, "cron": n|null} — devolvidas se o backup falhar ou o pedido for cancelado.',
+    )
+
+    concluida_em = models.DateTimeField(null=True, blank=True)
+    arquivado_ate = models.DateField(
+        'arquivado até', null=True, blank=True,
+        help_text='O registro e o backup final só podem ser apagados depois desta data.',
+    )
+    mensagem = models.TextField(blank=True)
+    log = models.TextField(blank=True)
+    atividade_em = models.DateTimeField('última atividade', null=True, blank=True)
+
+    class Meta:
+        verbose_name = 'Cliente destruído'
+        verbose_name_plural = 'Clientes destruídos'
+        ordering = ['-solicitada_em']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['cliente'], condition=models.Q(status__in=('backup', 'destruindo')),
+                name='destruicao_unica_ativa_por_cliente',
+            ),
+        ]
+
+    def __str__(self):
+        return f'Destruição {self.slug} ({self.get_status_display()})'
+
+    @property
+    def tamanho_fmt(self):
+        from .log_operacao import fmt_bytes
+        return fmt_bytes(self.tamanho_bytes)
 
 
 class VerificacaoSaude(models.Model):

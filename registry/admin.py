@@ -9,7 +9,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.html import escape, format_html, format_html_join, mark_safe
 from unfold.admin import ModelAdmin
 from . import versoes
-from .models import Modulo, Plano, Regiao, HostInfraestrutura, Cliente, DominioCliente, ProvisionamentoLog, AtualizacaoVersao, VerificacaoSaude, ConfiguracaoEmail, ConfiguracaoCloudflare, ConfiguracaoArmazenamento, ConfiguracaoAtualizacao, BackupCliente, VersaoAgente, SincronizacaoVersoesAgente, InstalacaoAgente, MigracaoCliente
+from .models import Modulo, Plano, Regiao, HostInfraestrutura, Cliente, DominioCliente, ProvisionamentoLog, AtualizacaoVersao, VerificacaoSaude, ConfiguracaoEmail, ConfiguracaoCloudflare, ConfiguracaoArmazenamento, ConfiguracaoAtualizacao, BackupCliente, VersaoAgente, SincronizacaoVersoesAgente, InstalacaoAgente, MigracaoCliente, DestruicaoCliente
 
 
 @admin.register(Modulo)
@@ -81,11 +81,12 @@ def _host_pill(status, elemento_id=''):
 @admin.register(HostInfraestrutura)
 class HostInfraestruturaAdmin(ModelAdmin):
     list_display = ['nome', 'status_lista', 'regiao', 'tipo', 'ip', 'cpus_lista', 'memoria_lista', 'disco_lista',
-                    'verificado_quando', 'ativo']
-    list_filter = ['status_conexao', 'regiao', 'tipo', 'ativo']
+                    'verificado_quando', 'ativo', 'recebe_novos_clientes']
+    list_filter = ['status_conexao', 'regiao', 'tipo', 'ativo', 'recebe_novos_clientes']
     readonly_fields = ['status_painel', 'botao_verificar']
     fieldsets = [
-        ('Cadastro', {'fields': ['nome', 'regiao', 'tipo', 'ip', 'swarm_node_id', 'ativo', 'observacoes']}),
+        ('Cadastro', {'fields': ['nome', 'regiao', 'tipo', 'ip', 'swarm_node_id', 'ativo', 'recebe_novos_clientes',
+                                 'observacoes']}),
         ('Status', {'fields': ['status_painel', 'botao_verificar']}),
     ]
 
@@ -317,7 +318,7 @@ class DominioClienteInline(admin.TabularInline):
     verbose_name_plural = 'Domínios'
 
     def _editavel(self, obj):
-        return obj is None or not _migracao_ativa(obj)
+        return obj is None or not (_migracao_ativa(obj) or _destruicao_ativa(obj))
 
     def has_add_permission(self, request, obj=None):
         return self._editavel(obj) and super().has_add_permission(request, obj)
@@ -454,6 +455,10 @@ def _migracao_ativa(cliente):
     return MigracaoCliente.objects.filter(cliente=cliente).exclude(status__in=MigracaoCliente.STATUS_FINAIS).first()
 
 
+def _destruicao_ativa(cliente):
+    return DestruicaoCliente.objects.filter(cliente=cliente, status__in=DestruicaoCliente.STATUS_ATIVOS).first()
+
+
 def _host_editavel(cliente):
     """O host só pode ser escolhido antes de o stack existir (ou num cliente legado sem host).
 
@@ -466,10 +471,14 @@ def _host_editavel(cliente):
 
 
 def _bloqueado_por_migracao(request, cliente):
-    """Recusa operações que mexem no stack enquanto o cliente está em migração de servidor."""
+    """Recusa operações que mexem no stack enquanto o cliente está em migração de servidor
+    ou em destruição (backup final com o ERP parado)."""
     from django.contrib import messages
     if _migracao_ativa(cliente):
         messages.error(request, f'"{cliente.slug}" está em migração de servidor: aguarde ela terminar.')
+        return True
+    if _destruicao_ativa(cliente):
+        messages.error(request, f'"{cliente.slug}" está sendo destruído (backup final em andamento).')
         return True
     return False
 
@@ -497,17 +506,6 @@ def acao_reprovisionar(modeladmin, request, queryset):
     modeladmin.message_user(request, f'{enviados} cliente(s) enviado(s) para re-provisionamento.')
 
 acao_reprovisionar.short_description = 'Re-provisionar cliente(s)'
-
-
-def acao_destruir(modeladmin, request, queryset):
-    from .provisioning import MotorProvisionamento
-    for cliente in queryset:
-        if _bloqueado_por_migracao(request, cliente):
-            continue
-        MotorProvisionamento(cliente).destruir()
-    modeladmin.message_user(request, f'{queryset.count()} cliente(s) destruído(s) com sucesso.')
-
-acao_destruir.short_description = 'Destruir cliente(s) — remove stack, volumes e arquivos'
 
 
 def _detalhes_log(b):
@@ -755,7 +753,8 @@ class ClienteAdmin(ModelAdmin):
     search_fields = ['slug', 'nome', 'cnpj', 'email_contato']
     readonly_fields = ['id', 'criado_em', 'atualizado_em', 'status_badge', 'painel_acesso', 'acoes_provisionamento', 'badge_isencao', 'lista_backups', 'acoes_versoes', 'acoes_plano_sync', 'versao_atual', 'migracao_servidor']
     filter_horizontal = ['modulos_ativos', 'versoes_permitidas']
-    actions = [acao_reprovisionar, acao_destruir]
+    # Sem destruição em lote: cada cliente passa pela tela de confirmação com senha (registry/destruicao.py).
+    actions = [acao_reprovisionar]
     inlines = [DominioClienteInline, ProvisionamentoLogInline, AtualizacaoVersaoInline, SincronizacaoVersoesAgenteInline]
     # Página dividida em abas (steps) pelo Unfold: cada fieldset com classes=['tab'] vira uma aba.
     fieldsets = [
@@ -782,6 +781,11 @@ class ClienteAdmin(ModelAdmin):
     class Media:
         js = ('registry/abas_cliente.js', 'registry/confirma_status_cliente.js')
 
+    def has_delete_permission(self, request, obj=None):
+        # O "Excluir" do Django apagaria o registro e os backups (cascata) e deixaria o stack no ar.
+        # Cliente só sai pelo botão Destruir, que faz o backup final e exige a senha.
+        return False
+
     def save_model(self, request, obj, form, change):
         from django.contrib import messages
         super().save_model(request, obj, form, change)
@@ -804,10 +808,20 @@ class ClienteAdmin(ModelAdmin):
                 level=messages.WARNING,
             )
 
+    def get_changeform_initial_data(self, request):
+        # Cliente novo já vem com o host que o cadastro do site escolheria (registry/hosts.py).
+        from .hosts import host_para_novo_cliente
+        inicial = super().get_changeform_initial_data(request)
+        if 'host' not in inicial:
+            host = host_para_novo_cliente()
+            if host is not None:
+                inicial['host'] = host.pk
+        return inicial
+
     def get_readonly_fields(self, request, obj=None):
         # Durante a migração de servidor o cadastro inteiro fica somente leitura: trocar host,
         # status, plano ou módulos dispararia operações no stack que a migração está movendo.
-        if obj is not None and _migracao_ativa(obj):
+        if obj is not None and (_migracao_ativa(obj) or _destruicao_ativa(obj)):
             return [f.name for f in self.model._meta.fields] + [
                 f.name for f in self.model._meta.many_to_many
             ] + list(self.readonly_fields)
@@ -915,15 +929,52 @@ class ClienteAdmin(ModelAdmin):
         return redirect('admin:registry_cliente_change', pk)
 
     def _view_destruir(self, request, pk):
+        """GET: tela de confirmação. POST: confere permissão, senha, slug e motivo e registra o pedido
+        (backup final → destruição, em Celery). Ver registry/destruicao.py."""
         from django.contrib import messages
-        from .provisioning import MotorProvisionamento
+        from . import destruicao
         cliente = get_object_or_404(Cliente, pk=pk)
+        if not destruicao.pode_destruir(request.user):
+            messages.error(request, 'Você não tem permissão para destruir clientes.')
+            return redirect('admin:registry_cliente_change', pk)
         if _bloqueado_por_migracao(request, cliente):
             return redirect('admin:registry_cliente_change', pk)
-        slug = cliente.slug
-        MotorProvisionamento(cliente).destruir()
-        messages.success(request, f'Cliente "{slug}" destruído — stack, volumes e arquivos removidos.')
-        return redirect('admin:registry_cliente_changelist')
+        erros = []
+        motivo = ''
+        if request.method == 'POST':
+            motivo = request.POST.get('motivo', '').strip()
+            if destruicao.senha_bloqueada(request.user):
+                erros.append('Muitas senhas incorretas. Aguarde 15 minutos e tente de novo.')
+            else:
+                if request.POST.get('confirmacao', '').strip() != cliente.slug:
+                    erros.append(f'Digite exatamente o slug do cliente ({cliente.slug}) para confirmar.')
+                if not motivo:
+                    erros.append('Informe o motivo da destruição.')
+                if not destruicao.conferir_senha(request.user, request.POST.get('senha', '')):
+                    erros.append('Senha incorreta.')
+            if not erros:
+                try:
+                    d = destruicao.solicitar(cliente, request.user, motivo)
+                except destruicao.Recusa as exc:
+                    erros.append(str(exc))
+                else:
+                    if d.sem_backup:
+                        messages.warning(request, f'"{cliente.slug}" nunca foi ativado: será destruído sem backup.')
+                    else:
+                        messages.warning(
+                            request, f'"{cliente.slug}": ERP parado e backup final em andamento. O cliente só é '
+                                     f'destruído depois de o backup ser conferido; o arquivo fica guardado por '
+                                     f'{DestruicaoCliente.DIAS_ARQUIVO} dias.',
+                        )
+                    return redirect('admin:registry_destruicaocliente_change', d.pk)
+        context = {
+            **self.admin_site.each_context(request),
+            'title': f'Destruir {cliente.slug}', 'cliente': cliente,
+            'recusas': destruicao.recusas(cliente), 'com_backup': destruicao.precisa_backup(cliente),
+            'dias': DestruicaoCliente.DIAS_ARQUIVO, 'erros': erros, 'motivo': motivo,
+            'bloqueada': destruicao.senha_bloqueada(request.user),
+        }
+        return render(request, 'registry/admin_destruir_cliente.html', context)
 
     def _view_reenviar_boas_vindas(self, request, pk):
         from django.contrib import messages
@@ -1526,7 +1577,7 @@ class ClienteAdmin(ModelAdmin):
         url_boas_vindas = reverse('admin:registry_cliente_reenviar_boas_vindas', args=[obj.pk])
         url_modulos = reverse('admin:registry_cliente_aplicar_modulos', args=[obj.pk])
         url_cloudflare = reverse('admin:registry_cliente_configurar_cloudflare', args=[obj.pk])
-        return format_html(
+        botoes = format_html(
             '<p style="margin:0 0 10px;padding:8px 12px;background:#fff8e1;border-left:4px solid #f9a825;font-size:12px;color:#5d4037;">'
             '⚠️ <strong>Salve o formulário antes</strong> de aplicar — o botão lê os módulos, tema e domínios já gravados no banco.'
             '</p>'
@@ -1540,11 +1591,21 @@ class ClienteAdmin(ModelAdmin):
             'onclick="return confirm(\'ATENÇÃO: Faça backup do banco do cliente ANTES de re-provisionar. Dados podem ser perdidos se houver conflito de volume.\\n\\nConfirma que o backup foi realizado e deseja continuar?\')">Re-provisionar</a>'
             '&nbsp;&nbsp;'
             '<a href="{}" style="display:inline-block;padding:6px 14px;background:#ba2121;color:#fff;border-radius:4px;text-decoration:none;font-size:13px;" '
-            'onclick="return confirm(\'Tem certeza? Isso vai apagar o stack, volumes e todos os dados do cliente.\')">Destruir</a>'
+            'title="Abre a confirmação: backup final, senha e motivo">Destruir…</a>'
             '&nbsp;&nbsp;'
             '<a href="{}" style="display:inline-block;padding:6px 14px;background:#1565c0;color:#fff;border-radius:4px;text-decoration:none;font-size:13px;">✉ Reenviar Boas-vindas</a>',
             url_modulos, url_cloudflare, url_reprov, url_destruir, url_boas_vindas,
         )
+        ativa = _destruicao_ativa(obj)
+        if ativa:
+            url = reverse('admin:registry_destruicaocliente_change', args=[ativa.pk])
+            return format_html(
+                '<p style="margin:0;padding:8px 12px;background:#ffebee;border-left:4px solid #b71c1c;font-size:13px;">'
+                '🗑 <strong>Destruição em andamento</strong> ({}), pedida por {}. O ERP está parado e o cadastro '
+                'somente leitura. <a href="{}">Acompanhar</a></p>',
+                ativa.get_status_display(), ativa.solicitada_por_nome, url,
+            )
+        return botoes
     acoes_provisionamento.short_description = 'Provisionamento'
 
     def acoes_versoes(self, obj):
@@ -2672,6 +2733,187 @@ class ConfiguracaoAtualizacaoAdmin(ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+
+@admin.register(DestruicaoCliente)
+class DestruicaoClienteAdmin(ModelAdmin):
+    """Pedidos de destruição e o arquivo do backup final (registry/destruicao.py).
+
+    Somente leitura. Apagar só depois de `arquivado_ate` (90 dias), por superusuário, um de cada vez:
+    leva junto o backup final do bucket."""
+    list_display = ['slug', 'nome', 'status_colorido', 'solicitada_por_nome', 'solicitada_em', 'concluida_em',
+                    'arquivado_ate', 'col_tamanho']
+    list_filter = ['status']
+    search_fields = ['slug', 'nome', 'cnpj', 'email_contato', 'motivo']
+    fields = ['painel']
+    readonly_fields = ['painel']
+
+    _CORES = {'backup': '#1565c0', 'destruindo': '#b71c1c', 'concluida': '#424242',
+              'erro': '#e65100', 'cancelada': '#6b7280'}
+
+    def get_queryset(self, request):
+        qs = super().get_queryset(request)
+        return qs if destruicao_mod().pode_destruir(request.user) else qs.none()
+
+    def has_module_permission(self, request):
+        return destruicao_mod().pode_destruir(request.user)
+
+    def has_view_permission(self, request, obj=None):
+        return destruicao_mod().pode_destruir(request.user)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        if not request.user.is_superuser:
+            return False
+        return obj is not None and destruicao_mod().pode_apagar_arquivo(obj)
+
+    def get_actions(self, request):
+        actions = super().get_actions(request)
+        actions.pop('delete_selected', None)  # um de cada vez, conferindo o prazo
+        return actions
+
+    def delete_model(self, request, obj):
+        destruicao_mod().apagar_arquivo(obj)
+
+    def get_urls(self):
+        return [
+            path('<pk>/baixar/', self.admin_site.admin_view(self._view_baixar),
+                 name='registry_destruicaocliente_baixar'),
+            path('<pk>/cancelar/', self.admin_site.admin_view(self._view_cancelar),
+                 name='registry_destruicaocliente_cancelar'),
+            path('<pk>/andamento/', self.admin_site.admin_view(self._view_andamento),
+                 name='registry_destruicaocliente_andamento'),
+        ] + super().get_urls()
+
+    def _obj_ou_404(self, request, pk):
+        if not destruicao_mod().pode_destruir(request.user):
+            raise Http404
+        return get_object_or_404(DestruicaoCliente, pk=pk)
+
+    def _view_baixar(self, request, pk):
+        from django.contrib import messages
+        from . import storage_backup
+        d = self._obj_ou_404(request, pk)
+        if not storage_backup.eh_remoto(d.arquivo_path):
+            messages.error(request, 'Este pedido não tem backup arquivado.')
+            return redirect('admin:registry_destruicaocliente_change', pk)
+        try:
+            return redirect(storage_backup.url_download(d.arquivo_path, d.arquivo_path.rsplit('/', 1)[-1]))
+        except Exception as exc:
+            messages.error(request, f'Não foi possível gerar o link do backup: {exc}')
+            return redirect('admin:registry_destruicaocliente_change', pk)
+
+    def _view_cancelar(self, request, pk):
+        from django.contrib import messages
+        d = self._obj_ou_404(request, pk)
+        if request.method != 'POST':
+            return redirect('admin:registry_destruicaocliente_change', pk)
+        try:
+            destruicao_mod().cancelar(d, request.user)
+            messages.success(request, f'Destruição de "{d.slug}" cancelada: o ERP foi religado e o cliente mantido.')
+        except destruicao_mod().Recusa as exc:
+            messages.error(request, str(exc))
+        return redirect('admin:registry_destruicaocliente_change', pk)
+
+    def _view_andamento(self, request, pk):
+        d = self._obj_ou_404(request, pk)
+        return JsonResponse({'status': d.status, 'ativa': d.status in DestruicaoCliente.STATUS_ATIVOS, 'log': d.log})
+
+    def status_colorido(self, obj):
+        return format_html('<strong style="color:{}">{}</strong>', self._CORES.get(obj.status, '#000'),
+                           obj.get_status_display())
+    status_colorido.short_description = 'Situação'
+
+    def col_tamanho(self, obj):
+        return obj.tamanho_fmt if obj.tamanho_bytes else '—'
+    col_tamanho.short_description = 'Backup'
+
+    def painel(self, obj):
+        from django.urls import reverse
+        from django.utils import timezone
+        from . import storage_backup
+
+        def dt(v):
+            return timezone.localtime(v).strftime('%d/%m/%Y %H:%M') if v else '—'
+
+        ativa = obj.status in DestruicaoCliente.STATUS_ATIVOS
+        cliente = '—'
+        if obj.cliente_id:
+            cliente = format_html('<a href="{}">{}</a>',
+                                  reverse('admin:registry_cliente_change', args=[obj.cliente_id]), obj.slug)
+        if obj.sem_backup:
+            arquivo = mark_safe('<em>Sem backup: o cliente nunca foi ativado.</em>')
+        elif storage_backup.eh_remoto(obj.arquivo_path):
+            arquivo = format_html(
+                '<code>{}</code> ({}, SHA-256 <code>{}</code>) '
+                '<a href="{}" style="margin-left:6px;">⬇ Baixar</a>',
+                obj.arquivo_path, obj.tamanho_fmt, obj.sha256,
+                reverse('admin:registry_destruicaocliente_baixar', args=[obj.pk]),
+            )
+        else:
+            arquivo = '—'
+        if obj.arquivado_ate:
+            prazo = format_html('{} — {}', obj.arquivado_ate.strftime('%d/%m/%Y'),
+                                'pode ser apagado (superusuário)' if destruicao_mod().pode_apagar_arquivo(obj)
+                                else 'não pode ser apagado antes disso')
+        else:
+            prazo = '—'
+        linhas = [
+            ('Cliente', cliente), ('Nome', obj.nome), ('CNPJ', obj.cnpj or '—'),
+            ('E-mail de contato', obj.email_contato or '—'), ('Plano', obj.plano or '—'),
+            ('Região', obj.regiao or '—'), ('Versão do ERP', obj.versao_erp or '—'),
+            ('ID no CP', str(obj.cliente_uuid)),
+            ('Situação', self.status_colorido(obj)),
+            ('Pedida por', format_html('{} em {}', obj.solicitada_por_nome or '—', dt(obj.solicitada_em))),
+            ('Motivo', obj.motivo), ('Concluída em', dt(obj.concluida_em)),
+            ('Backup final', arquivo), ('Avisos do backup', obj.avisos_backup or '—'),
+            ('Arquivado até', prazo), ('Mensagem', obj.mensagem or '—'),
+        ]
+        tabela = format_html_join(
+            '', '<tr><th style="text-align:left;padding:5px 10px;white-space:nowrap;vertical-align:top;">{}</th>'
+                '<td style="padding:5px 10px;white-space:pre-wrap;">{}</td></tr>', linhas,
+        )
+        cancelar = ''
+        if obj.status == 'backup':
+            cancelar = format_html(
+                '<p><button type="button" data-url="{}" style="padding:6px 14px;background:#6b7280;color:#fff;'
+                'border:0;border-radius:4px;cursor:pointer;" onclick="if(confirm(\'Cancelar a destruição? O ERP '
+                'volta às réplicas de antes e o cliente é mantido.\')){{var f=document.createElement(\'form\');'
+                'f.method=\'post\';f.action=this.dataset.url;var t=document.createElement(\'input\');t.type=\'hidden\';'
+                't.name=\'csrfmiddlewaretoken\';t.value=(document.cookie.match(/csrftoken=([^;]+)/)||[])[1]||\'\';'
+                'f.appendChild(t);document.body.appendChild(f);f.submit();}}">⏹ Cancelar a destruição</button> '
+                '<span style="font-size:12px;color:#6b7280;">Use se o backup final travou (ex.: worker do nó fora do ar).'
+                '</span></p>',
+                reverse('admin:registry_destruicaocliente_cancelar', args=[obj.pk]),
+            )
+        recarregar = ''
+        if ativa:
+            recarregar = format_html(
+                '<script>(function(){{var url="{}";function p(){{fetch(url,{{credentials:"same-origin"}})'
+                '.then(function(r){{return r.json();}}).then(function(d){{var l=document.getElementById("dst-log");'
+                'if(l){{l.textContent=d.log;l.scrollTop=l.scrollHeight;}}if(d.ativa)setTimeout(p,3000);'
+                'else location.reload();}}).catch(function(){{setTimeout(p,5000);}});}}setTimeout(p,3000);}})();'
+                '</script>',
+                reverse('admin:registry_destruicaocliente_andamento', args=[obj.pk]),
+            )
+        return format_html(
+            '<table style="border-collapse:collapse;font-size:13px;margin-bottom:12px;">{}</table>{}'
+            '<pre id="dst-log" style="max-height:340px;overflow:auto;padding:10px;background:#0f172a;color:#e2e8f0;'
+            'border-radius:6px;font-size:12px;white-space:pre-wrap;">{}</pre>{}',
+            tabela, cancelar, obj.log or '(sem log)', recarregar,
+        )
+    painel.short_description = 'Destruição'
+
+
+def destruicao_mod():
+    from . import destruicao
+    return destruicao
 
 
 from . import celery_beat_pt  # noqa: E402, F401

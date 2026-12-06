@@ -2,7 +2,8 @@ from django.conf import settings
 from django.db import transaction
 from django.shortcuts import redirect, render
 
-from registry.models import Plano, Cliente, HostInfraestrutura
+from registry.hosts import host_para_novo_cliente
+from registry.models import Plano, Cliente
 
 from .forms import FormCadastro
 
@@ -42,7 +43,7 @@ def cadastro(request):
         if form.is_valid():
             slug = form.cleaned_data['slug']
             plano = form.cleaned_data['plano']
-            host = HostInfraestrutura.objects.filter(ativo=True).first()
+            host = host_para_novo_cliente()
             versao = getattr(settings, 'ERP_LATEST_VERSION', 'latest')
             # Numa transação só: o provisionamento é enfileirado no commit (registry.signals) e lê
             # modulos_ativos; criado fora dela, a task saía antes do set() e o cliente nascia sem os módulos.

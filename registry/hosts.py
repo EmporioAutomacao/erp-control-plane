@@ -23,6 +23,27 @@ def _modelo():
     return HostInfraestrutura
 
 
+def host_para_novo_cliente():
+    """Host onde um cliente novo é implantado (cadastro do site e valor inicial no admin).
+
+    Entre os hosts ativos marcados "Recebe clientes novos", o que tem menos clientes (cancelados não contam);
+    um host Offline só é escolhido se todos os marcados estiverem Offline. Empate: região e nome. Sem nenhum
+    marcado, o primeiro host ativo — o comportamento anterior, para nada mudar até alguém marcar um host.
+    Duas inscrições no mesmo instante podem cair no mesmo host; a conta se acerta nas seguintes.
+    """
+    from django.db.models import Count, Q
+
+    ativos = _modelo().objects.filter(ativo=True)
+    candidatos = ativos.filter(recebe_novos_clientes=True).annotate(
+        qtd_clientes=Count('cliente', filter=~Q(cliente__status='cancelado')),
+    )
+    if not candidatos.exists():
+        return ativos.first()
+    disponiveis = candidatos.exclude(status_conexao='offline')
+    base = disponiveis if disponiveis.exists() else candidatos
+    return base.order_by('qtd_clientes', 'regiao', 'nome').first()
+
+
 def localizar_no(host):
     """(dados_do_no, aviso). Usa o `swarm_node_id`; sem ele, o único nó com o label da região."""
     if host.swarm_node_id:

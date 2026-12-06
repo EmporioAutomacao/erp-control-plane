@@ -82,9 +82,22 @@ class BackupClientePlaywrightTests(PlaywrightAdminTestCase):
     def _url_change(self):
         return f'{self.live_server_url}{reverse("admin:registry_cliente_change", args=[self.cliente.pk])}'
 
-    def _abrir_aba(self, nome):
-        # a página do Cliente é dividida em abas (Unfold); os <a> do menu de abas não têm href
-        self.page.locator('nav a', has_text=nome).first.click()
+    def _abrir_aba(self, nome, alvo=None):
+        # a página do Cliente é dividida em abas (Unfold); os <a> do menu de abas não têm href.
+        # abas_cliente.js restaura a última aba lembrada logo depois do load e desfaz um clique cedo
+        # demais: com `alvo`, repete o clique até ele ficar visível.
+        aba = self.page.locator('nav a', has_text=nome).first
+        if alvo is None:
+            aba.click()
+            return
+        for _ in range(10):
+            aba.click()
+            try:
+                alvo.wait_for(state='visible', timeout=1500)
+                return
+            except Exception:
+                continue
+        alvo.wait_for(state='visible')
 
     def _disparar_backup(self):
         url_change = self._url_change()
@@ -199,11 +212,9 @@ class BackupClientePlaywrightTests(PlaywrightAdminTestCase):
             return self.page.locator('label', has_text=texto).first
 
         campo('Cnpj').wait_for(state='visible')  # aba inicial: Cadastro
-        self._abrir_aba('Acesso e Infraestrutura')
-        campo('Subdominio').wait_for(state='visible')
+        self._abrir_aba('Acesso e Infraestrutura', alvo=campo('Subdominio'))
         campo('Cnpj').wait_for(state='hidden')
-        self._abrir_aba('Cadastro')
-        campo('Cnpj').wait_for(state='visible')
+        self._abrir_aba('Cadastro', alvo=campo('Cnpj'))
         campo('Subdominio').wait_for(state='hidden')
 
     def test_operacao_parada_mostra_alerta_e_interromper_encerra(self):

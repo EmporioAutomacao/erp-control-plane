@@ -77,11 +77,12 @@ Cada etapa de provisionamento é registrada em `ProvisionamentoLog` via `MotorPr
 | `Plano` | `registry_plano` | Planos comerciais com limites de recursos |
 | `Modulo` | `registry_modulo` | Módulos ativáveis no ERP (ver tabela abaixo) |
 | `Regiao` | `registry_regiao` | Regiões de placement cadastráveis no admin (Infraestrutura → Regiões). PK `slug` = valor do label `node.labels.region`; imutável após salvar, `PROTECT` contra exclusão com hosts. `anapolis`/`brasilia` criadas na migration `0024` |
-| `HostInfraestrutura` | `registry_hostinfraestrutura` | Nós do Swarm por região. Sinalizador `status_conexao` (online/atencao/offline/nao_verificado) calculado por `registry/hosts.py` a partir do `docker node inspect` (manager) e do ping do worker do CP no nó (`task_pingar_host` → `agente_respondeu_em`, disco, nº de clientes); CPUs/memória (`cpus_swarm`/`ram_bytes_swarm`) e disco também vêm daí — não há mais campos manuais de CPU/RAM (migration `0032`); `task_verificar_hosts` a cada 5 min (migration `0029`), ao abrir o host e no botão Verificar agora. `regiao` é FK para `Regiao` na coluna `regiao` (migration `0025`); use `host.regiao_id` para o slug. Só a região é usada pelo CP — os demais campos são informativos |
+| `HostInfraestrutura` | `registry_hostinfraestrutura` | Nós do Swarm por região. Sinalizador `status_conexao` (online/atencao/offline/nao_verificado) calculado por `registry/hosts.py` a partir do `docker node inspect` (manager) e do ping do worker do CP no nó (`task_pingar_host` → `agente_respondeu_em`, disco, nº de clientes); CPUs/memória (`cpus_swarm`/`ram_bytes_swarm`) e disco também vêm daí — não há mais campos manuais de CPU/RAM (migration `0032`); `task_verificar_hosts` a cada 5 min (migration `0029`), ao abrir o host e no botão Verificar agora. `regiao` é FK para `Regiao` na coluna `regiao` (migration `0025`); use `host.regiao_id` para o slug. Só a região é usada pelo CP para o placement — os demais campos são informativos. `recebe_novos_clientes` (migration `0039`): `hosts.host_para_novo_cliente()` escolhe o host do cliente novo (landing e valor inicial no admin) = ativo + marcado, com menos clientes (sem cancelados), Offline só se todos estiverem Offline; sem nenhum marcado, o primeiro host ativo |
 | `ProvisionamentoLog` | `registry_provisionamentolog` | Log por etapa do provisionamento |
 | `AtualizacaoVersao` | `registry_atualizacaoversao` | Histórico de upgrades de versão |
 | `VerificacaoSaude` | `registry_verificacao_saude` | Snapshots de health check (online, código HTTP, latência). **Só o processo automático grava**: admin somente leitura (sem add/change/delete) com botão 🔄 Verificar agora; retenção de 30 dias |
 | `DominioCliente` | `registry_dominiocliente` | Domínios próprios do cliente (aba **Domínios**), além do subdomínio: `modo` servir/redirecionar (301 para o principal), `principal` (no máximo um, sempre servir; sem ele vale o subdomínio → `Cliente.host_publico`/`url`), `incluir_www`. Substituiu `Cliente.dominio_custom` (migration `0035`). `Cliente.dominios_aplicados` guarda o que foi publicado no Cloudflare. Ver "Domínios próprios" abaixo |
+| `DestruicaoCliente` | `registry_destruicaocliente` | Pedido de destruição + arquivo do backup final (Clientes → Clientes destruídos). FK `cliente` SET_NULL e cópia dos dados de identificação; `arquivado_ate` = conclusão + 90 dias, antes disso não se apaga. Ver `registry/destruicao.py` |
 | `ConfiguracaoEmail` | `registry_configuracaoemail` | Singleton com credenciais SMTP (pk=1 sempre) |
 | `ConfiguracaoAtualizacao` | `registry_configuracaoatualizacao` | Singleton (pk=1) da tela Verificar Atualizações: repositório Docker Hub do CP, usuário/token (criptografado, opcionais), status da conexão, versão disponível em cache e registro da última atualização iniciada pelo painel |
 | `ConfiguracaoArmazenamento` | `registry_configuracaoarmazenamento` | Singleton (pk=1) com a conexão S3/RustFS dos backups (endpoint, bucket, access key, secret key **criptografada**) e o sinalizador `status_conexao` |
@@ -138,13 +139,14 @@ Todos os módulos têm `preco_mensal=0.00` — a cobrança é feita pelo plano. 
 | `task_finalizar_restauracao` | Etapa do manager: devolve web **e cron** às réplicas de antes (`replicas_app`; sem ele, web=1) e libera o backup. |
 | `task_migracao_iniciar` / `task_migracao_avancar` | Manager: disparam as sondas e recebem o resultado de cada etapa da migração de servidor (`registry/migracao.py::avancar`). Eventos fora de hora são ignorados |
 | `task_migracao_sondar` / `task_migracao_manifesto` / `task_migracao_teste_interno` | Nó (`no.<hostname>`): gates G5/G9–G11, inventário exato (linhas por tabela, migrations, arquivos+hash dos volumes) e `/health/` por dentro do container antes de expor no Traefik |
+| `task_destruicao_iniciar` / `task_destruicao_backup_terminado` / `task_destruicao_executar` | Manager: param o ERP e disparam o backup final, conferem o backup e destroem (ou religam e desistem). Ver `registry/destruicao.py` |
 | `task_vigiar_migracoes` | Beat a cada 1 min (criado pela migration `0027`): etapa parada antes do ponto sem volta → volta para a origem; depois → `exige_intervencao` |
 
 ### Infraestrutura por cliente
 
 O `MotorProvisionamento` (`registry/provisioning.py`) gera um Docker Swarm stack com três serviços: `{slug}_web` (ERP Django), `{slug}_db` (PostgreSQL+pgvector), `{slug}_redis`. Também `{slug}_cron` (executor de crons, env/volumes copiados do web) e `{slug}_mcp` (Servidor MCP do ERP, ligado pelo módulo `agents` do cliente, **com env próprio e sem volumes**: nunca copiar o env do web para ele) — ver `docs/registry/servico-mcp-por-cliente.md`. O placement usa `node.labels.region == {regiao}` do `HostInfraestrutura` associado. Os arquivos ficam em `CLIENTES_BASE_PATH/{slug}/`.
 
-**Método `destruir()`:** remove o stack, aguarda 15s, remove volumes (`pgdata`, `media`, `backups`), apaga o diretório e deleta o registro do banco.
+**Método `destruir()`:** remove o stack, aguarda 15s, remove volumes (`pgdata`, `media`, `backups`), apaga o diretório e deleta o registro do banco. **Nunca chamar direto de view/ação:** o único caminho é o botão **Destruir…** (`registry/destruicao.py`): superusuário ou permissão `registry.destruir_cliente`, senha do próprio usuário + slug + motivo, ERP parado, backup final (`origem='destruicao'`, chave `arquivados/<slug>/<id>/`, fora da retenção) conferido (concluído, no bucket, SHA-256, com o banco) e só então `destruir()`. `DestruicaoCliente` sobrevive ao cliente e só pode ser apagado depois de 90 dias. Sem ação em lote e `ClienteAdmin.has_delete_permission = False`. Doc: `docs/registry/destruicao-cliente-segura.md`.
 
 **Reuso de credenciais no re-provisionamento:** ao re-provisionar, o motor lê o `.env` existente e reaproveita `POSTGRES_PASSWORD` e `DJANGO_SUPERUSER_PASSWORD` para não conflitar com volumes pgdata já existentes.
 
@@ -179,12 +181,12 @@ HTML puro com estilos inline (compatível com clientes de e-mail). Visual dark m
 - **`status_badge`** — pill colorida por status usando `_STATUS_CORES`
 - **`painel_acesso`** — tabela com URL, usuário `admin` e senha inicial extraída do `ProvisionamentoLog` etapa `criar_superuser`
 - **`badge_isencao`** — badge visual de situação de cobrança
-- **`acoes_provisionamento`** — botões: ⚙ Aplicar Configurações, ☁ Configurar Cloudflare, Re-provisionar, Destruir (com confirm), ✉ Reenviar Boas-vindas
+- **`acoes_provisionamento`** — botões: ⚙ Aplicar Configurações, ☁ Configurar Cloudflare, Re-provisionar, Destruir… (tela de confirmação com senha, backup final arquivado 90 dias), ✉ Reenviar Boas-vindas
 - **Página do Cliente em abas (Unfold):** Cadastro · Acesso e Infraestrutura · Plano e Faturamento · Versões · Status e Ações · Backups (fieldsets com `classes: ['tab']`; os campos das antigas 11 seções foram fundidos, sem perder nenhum) e os históricos como abas (`tab = True` nos inlines). `registry/static/registry/abas_cliente.js` lembra a aba das duas barras (fieldsets dentro de General e inlines em `#tabs-items`), abre o inline que tiver erro de validação e abre **Backups** ao acompanhar uma operação.
 - **`lista_backups`** — seção "Backups" com botão 💾 Novo Backup, **console ao vivo** (ver "Backup completo por cliente"), tabela de histórico com barra de progresso, 📜 Log por backup, links ⬇ Baixar e ↩ Restaurar
 - **`versao_atual`** — seção "Versão Atual": 3 linhas resumo (ERP em execução × alvo, SyncAgent, PDV Local) + tabela de todas as `InstalacaoAgente` (instalação, versão, visto por último, badge de conectividade) + botão 🔄 Verificar versões agora (`/<pk>/coletar-versoes/` → `task_coletar_versoes_cliente`, redireciona com `?coletando=1` e a página recarrega em ~5s). Dados vêm de `registry.cp_pull` — ver seção abaixo.
 - **`col_disco`** (coluna Disco da lista) — `Cliente.disco_bytes` = soma dos volumes `{slug}_pgdata/_media/_backups` no nó do host (tooltip com o detalhe e a hora). Medido por `du -sk` num container alpine (`volumes.tamanho_volumes_clientes`) dentro do `task_pingar_host`, no máximo a cada 30 min por host (`hosts.medir_disco_clientes_agora`); só os clientes cujo `host` é o host pingado recebem a medida (resíduos de migração no nó não contam). Não inclui os backups no bucket. Doc: `docs/registry/release-disco-por-cliente.md`.
-- **Ações em lote:** `acao_reprovisionar`, `acao_destruir`
+- **Ações em lote:** só `acao_reprovisionar` (destruir é um cliente por vez, pela tela de confirmação)
 - **URLs customizadas:** `/<pk>/reprovisionar/`, `/<pk>/destruir/`, `/<pk>/reenviar-boas-vindas/`, `/<pk>/coletar-versoes/`, `/<pk>/backup/`, `/<pk>/backups/<id>/download/`, `/<pk>/backups/<id>/restaurar/`, `/<pk>/backups/<id>/status/`
 
 ### ConfiguracaoAtualizacaoAdmin (Configurações > Verificar Atualizações)
@@ -217,7 +219,7 @@ Definida em `core/settings.py` via `UNFOLD["SIDEBAR"]["navigation"]`. Grupos:
 
 | Grupo | Itens |
 |---|---|
-| Clientes | Clientes, Planos, Módulos, Hosts de Infraestrutura, Verificações de Saúde |
+| Clientes | Clientes, Planos, Módulos, Migrações de servidor, Clientes destruídos, Hosts de Infraestrutura, Verificações de Saúde |
 | Agendamentos | Tarefas Periódicas, Intervalos, Crontabs |
 | Configurações | E-Mail, Cloudflare, Armazenamento, Verificar Atualizações, Ajuda |
 

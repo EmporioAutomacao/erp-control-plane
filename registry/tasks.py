@@ -40,10 +40,14 @@ def task_provisionar_cliente(self, cliente_id):
 
 def _adiar_se_migrando(task, cliente_id, args):
     """Se o cliente estiver em migração de servidor, reagenda a task para daqui a 5 min."""
-    from .models import MigracaoCliente
-    if not MigracaoCliente.objects.filter(cliente_id=cliente_id).exclude(status__in=MigracaoCliente.STATUS_FINAIS).exists():
+    from .models import DestruicaoCliente, MigracaoCliente
+    migrando = MigracaoCliente.objects.filter(cliente_id=cliente_id).exclude(status__in=MigracaoCliente.STATUS_FINAIS).exists()
+    # Durante o backup final de uma destruição o ERP fica parado: nada de religar/atualizar.
+    destruindo = DestruicaoCliente.objects.filter(cliente_id=cliente_id, status__in=DestruicaoCliente.STATUS_ATIVOS).exists()
+    if not (migrando or destruindo):
         return False
-    logger.warning('%s adiada: cliente %s em migracao de servidor', task.name, cliente_id)
+    logger.warning('%s adiada: cliente %s em %s', task.name, cliente_id,
+                   'migracao de servidor' if migrando else 'destruicao')
     task.apply_async(args=args, countdown=300)
     return True
 
@@ -267,7 +271,7 @@ def task_enviar_email_boas_vindas(cliente_id):
 
 
 @shared_task
-def task_iniciar_backup_cliente(cliente_id, backup_id, migracao_id=None):
+def task_iniciar_backup_cliente(cliente_id, backup_id, migracao_id=None, destruicao_id=None):
     """Etapa do manager: lê o config do cliente e despacha o backup para o nó certo.
 
     O `.env`/`stack.yml` do cliente só existem em /opt/clientes do manager; o dump e a
@@ -291,6 +295,8 @@ def task_iniciar_backup_cliente(cliente_id, backup_id, migracao_id=None):
         logger.error('Backup %s abortado: %s', backup_id, storage_backup.MSG_NAO_CONFIGURADO)
         if migracao_id:
             _avisar_migracao_backup(migracao_id, backup_id)
+        if destruicao_id:
+            _avisar_destruicao_backup(destruicao_id)
         return
 
     cliente = Cliente.objects.get(pk=cliente_id)
@@ -312,7 +318,8 @@ def task_iniciar_backup_cliente(cliente_id, backup_id, migracao_id=None):
     try:
         task_backup_cliente.apply_async(
             args=[str(cliente_id), backup_id],
-            kwargs={'config_files': config_files, 'migracao_id': migracao_id}, queue=fila,
+            kwargs={'config_files': config_files, 'migracao_id': migracao_id, 'destruicao_id': destruicao_id},
+            queue=fila,
         )
         log.linha(f'Tarefa enviada à fila "{fila}". Aguardando um worker do nó iniciar…')
     except Exception as exc:
@@ -322,22 +329,32 @@ def task_iniciar_backup_cliente(cliente_id, backup_id, migracao_id=None):
         )
         if migracao_id:
             _avisar_migracao_backup(migracao_id, backup_id)
+        if destruicao_id:
+            _avisar_destruicao_backup(destruicao_id)
         raise
 
 
 @shared_task(bind=True, max_retries=0)
-def task_backup_cliente(self, cliente_id, backup_id, config_files=None, migracao_id=None):
+def task_backup_cliente(self, cliente_id, backup_id, config_files=None, migracao_id=None, destruicao_id=None):
     """Executa o backup. Deve rodar no worker do nó que hospeda `{slug}_db` e os volumes.
 
     `config_files` ({caminho_relativo: conteudo_base64}) vem de `task_iniciar_backup_cliente`;
     quando None (chamada direta/dev), o config é lido do disco local.
     `migracao_id`: o resultado (status, avisos, sha256) volta para a migração no manager.
+    `destruicao_id`: backup final de uma destruição (registry/destruicao.py), avisada ao terminar.
     """
     try:
-        _executar_backup(cliente_id, backup_id, config_files)
+        # Backup final de destruição: vai para `arquivados/`, fora do prefixo que a retenção poda.
+        _executar_backup(cliente_id, backup_id, config_files, arquivar=bool(destruicao_id))
     finally:
         if migracao_id:
             _avisar_migracao_backup(migracao_id, backup_id)
+        if destruicao_id:
+            _avisar_destruicao_backup(destruicao_id)
+
+
+def _avisar_destruicao_backup(destruicao_id):
+    task_destruicao_backup_terminado.apply_async(args=[destruicao_id], queue='celery')
 
 
 def _avisar_migracao_backup(migracao_id, backup_id):
@@ -351,7 +368,7 @@ def _avisar_migracao_backup(migracao_id, backup_id):
     )
 
 
-def _executar_backup(cliente_id, backup_id, config_files=None):
+def _executar_backup(cliente_id, backup_id, config_files=None, arquivar=False):
     import base64
     import io
     import shutil
@@ -497,13 +514,17 @@ def _executar_backup(cliente_id, backup_id, config_files=None):
 
         # 4. Envia para o bucket (o disco do nó é só temporário) e atualiza o sinalizador
         cfg = storage_backup.exigir_configuracao()  # resolvido aqui: a thread do envio não acessa o banco
+        chave = f'clientes/{slug}/{arquivo.name}'
+        if arquivar:
+            from .destruicao import chave_arquivo
+            chave = chave_arquivo(cliente, arquivo.name)
         log.linha(f'[5/5] Enviando ao armazenamento (bucket "{cfg.bucket}")…')
         progresso = Progresso(tamanho)
         t_envio = time.monotonic()
         try:
             caminho = rodar_com_pulso(
                 log, 'Envio ao armazenamento', storage_backup.enviar,
-                arquivo, f'clientes/{slug}/{arquivo.name}', progresso=progresso, cfg=cfg,
+                arquivo, chave, progresso=progresso, cfg=cfg,
                 medir=progresso.texto,
             )
         except Exception as exc:
@@ -814,6 +835,27 @@ def task_finalizar_restauracao(cliente_id, backup_id, replicas_app=None):
     finally:
         log.linha('CONCLUÍDO: restauração finalizada.')
         BackupCliente.objects.filter(pk=backup_id).update(restaurando=False, progresso=100)
+
+
+@shared_task(bind=True, max_retries=0)
+def task_destruicao_iniciar(self, destruicao_id):
+    """Manager: para o ERP e dispara o backup final de uma destruição (registry/destruicao.py)."""
+    from . import destruicao
+    destruicao.iniciar(destruicao_id)
+
+
+@shared_task(bind=True, max_retries=0)
+def task_destruicao_backup_terminado(self, destruicao_id):
+    """Manager: confere o backup final e destrói (ou religa o ERP e desiste)."""
+    from . import destruicao
+    destruicao.backup_terminado(destruicao_id)
+
+
+@shared_task(bind=True, max_retries=0)
+def task_destruicao_executar(self, destruicao_id):
+    """Manager: destrói um cliente sem dados (nunca ativado), sem backup."""
+    from . import destruicao
+    destruicao.executar(destruicao_id)
 
 
 @shared_task

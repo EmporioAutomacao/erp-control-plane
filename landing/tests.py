@@ -3,7 +3,7 @@ from unittest.mock import patch
 from django.test import TestCase
 from django.urls import reverse
 
-from registry.models import Cliente, Modulo, Plano
+from registry.models import Cliente, HostInfraestrutura, Modulo, Plano, Regiao
 
 
 class CadastroProvisionaComOsModulosDoPlanoTests(TestCase):
@@ -29,3 +29,22 @@ class CadastroProvisionaComOsModulosDoPlanoTests(TestCase):
 
         self.assertEqual(response.status_code, 302)
         self.assertEqual(vistos, [["estoque-lp"]])
+
+
+class CadastroEscolheOHostTests(TestCase):
+    def test_cliente_do_site_vai_para_o_host_marcado(self):
+        Regiao.objects.get_or_create(slug="hostinger", defaults={"nome": "Hostinger"})
+        HostInfraestrutura.objects.create(nome="a-primeiro", ip="10.0.0.1", regiao_id="anapolis")
+        marcado = HostInfraestrutura.objects.create(
+            nome="h-marcado", ip="10.0.0.2", regiao_id="hostinger", recebe_novos_clientes=True)
+        plano = Plano.objects.create(slug="plano-h", nome="Plano H", preco_mensal="10.00", ativo=True)
+
+        with patch("registry.tasks.task_provisionar_cliente.delay"), \
+                patch("registry.tasks.task_enviar_email_boas_vindas.delay"):
+            response = self.client.post(reverse("landing:cadastro"), {
+                "nome": "Loja H", "cnpj": "11.222.333/0001-81", "email": "h@example.invalid",
+                "telefone": "", "slug": "loja-h", "plano": plano.pk,
+            })
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(Cliente.objects.get(slug="loja-h").host, marcado)

@@ -1,0 +1,69 @@
+{% extends "admin/base_site.html" %}
+
+{% block title %}Destruir {{ cliente.slug }}{% endblock %}
+
+{% block content %}
+<style>
+  .dst-card { border: 1px solid var(--color-base-200, #e2e8f0); border-radius: 14px; padding: 24px;
+              background: var(--color-base-50, #f8fafc); max-width: 760px; margin-bottom: 18px; }
+  .dark .dst-card { border-color: oklch(30% .02 264); background: oklch(20% .025 264); }
+  .dst-card h2 { margin: 0 0 10px; font-size: 18px; font-weight: 700; }
+  .dst-perigo { background: rgba(183,28,28,.08); border: 1px solid rgba(183,28,28,.35); border-radius: 10px;
+                padding: 14px 18px; font-size: 13px; line-height: 1.6; margin: 14px 0; }
+  .dst-erro { color: #b71c1c; font-weight: 600; margin: 4px 0; }
+  .dst-tabela td { padding: 4px 10px 4px 0; font-size: 13px; vertical-align: top; }
+  .dst-campo { display: block; width: 100%; max-width: 520px; margin: 6px 0 16px; padding: 8px; border-radius: 6px;
+               border: 1px solid var(--color-base-300, #cbd5e1); background: var(--color-base-100, #f1f5f9); }
+  .dst-botao { display: inline-block; padding: 8px 18px; border-radius: 6px; border: 0; color: #fff;
+               background: #b71c1c; font-size: 14px; cursor: pointer; }
+  .dst-botao[disabled] { background: #9e9e9e; cursor: not-allowed; }
+  .dst-voltar { margin-left: 12px; font-size: 13px; }
+</style>
+
+<div class="dst-card">
+  <h2>🗑 Destruir {{ cliente.slug }}</h2>
+  <table class="dst-tabela">
+    <tr><td>Nome</td><td><strong>{{ cliente.nome }}</strong></td></tr>
+    <tr><td>CNPJ</td><td>{{ cliente.cnpj }}</td></tr>
+    <tr><td>Endereço</td><td>{{ cliente.subdominio }}</td></tr>
+    <tr><td>Situação</td><td>{{ cliente.get_status_display }}</td></tr>
+    <tr><td>Host</td><td>{{ cliente.host.nome|default:"sem host" }}</td></tr>
+  </table>
+
+  <div class="dst-perigo">
+    <strong>Isto não tem volta.</strong> O stack, os volumes (banco, mídia, backups internos), a pasta do cliente e o
+    cadastro no painel são apagados.
+    {% if com_backup %}
+      <br>Antes, o ERP é <strong>parado</strong> (web e cron) e um <strong>backup final</strong> é enviado ao
+      armazenamento. O cliente só é destruído se o backup terminar com o banco de dados incluído; se falhar, o ERP
+      é religado e nada é apagado. O backup fica arquivado em <em>Clientes destruídos</em> por
+      <strong>{{ dias }} dias</strong> e não pode ser apagado antes disso.
+    {% else %}
+      <br>Este cliente <strong>nunca foi ativado</strong> (não tem banco nem arquivos): será destruído sem backup.
+      O pedido fica registrado em <em>Clientes destruídos</em>.
+    {% endif %}
+    <br>Domínios no Cloudflare não são removidos: se quiser limpar DNS/tunnel, remova os domínios e clique em
+    Aplicar Configurações antes.
+  </div>
+
+  {% for r in recusas %}<p class="dst-erro">✗ {{ r }}</p>{% endfor %}
+  {% for e in erros %}<p class="dst-erro">✗ {{ e }}</p>{% endfor %}
+
+  <form method="post" autocomplete="off">
+    {% csrf_token %}
+    <label for="motivo">Motivo (fica registrado)</label>
+    <textarea name="motivo" id="motivo" rows="3" class="dst-campo" required>{{ motivo }}</textarea>
+
+    <label for="confirmacao">Digite o slug do cliente (<code>{{ cliente.slug }}</code>) para confirmar</label>
+    <input type="text" name="confirmacao" id="confirmacao" class="dst-campo" required autocomplete="off">
+
+    <label for="senha">Sua senha ({{ request.user.get_username }})</label>
+    <input type="password" name="senha" id="senha" class="dst-campo" required autocomplete="current-password">
+
+    <button type="submit" class="dst-botao" {% if recusas or bloqueada %}disabled{% endif %}>
+      {% if com_backup %}Fazer o backup final e destruir{% else %}Destruir{% endif %}
+    </button>
+    <a class="dst-voltar" href="{% url 'admin:registry_cliente_change' cliente.pk %}">Voltar</a>
+  </form>
+</div>
+{% endblock %}
