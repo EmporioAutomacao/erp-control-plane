@@ -21,7 +21,8 @@ Ate `0.0.64` a versao so somava 1 no ultimo numero; o primeiro release no padrao
   Doc: `docs/registry/destruicao-cliente-segura.md`.
 - Hosts ganham "Recebe clientes novos" (migration `0039`): cliente novo (landing e admin) vai para o host
   marcado com menos clientes; sem nenhum marcado, nada muda.
-- **Ordem:** so o CP; migrations aditivas.
+- **Ordem:** so o CP; migrations aditivas. Doc de release:
+  `docs/registry/release-destruicao-segura-e-host-novos-clientes.md`.
 
 ## [1.1.1] - 2026-12-02
 - Migracao entre servidores: a contagem de linhas do manifesto passa a ler o heap com varredura sequencial

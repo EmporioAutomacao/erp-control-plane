@@ -69,4 +69,6 @@ senhas, para consulta).
 - `registry/admin.py` — `ClienteAdmin._view_destruir` (tela), `DestruicaoClienteAdmin`;
   `ClienteAdmin.has_delete_permission = False`; ação em lote removida.
 - Migration `0040_destruicao_cliente` (modelo, permissão, origem `destruicao`).
-- `registry/tests/test_destruicao.py`.
+- `registry/tests/test_destruicao.py` (regras e etapas) e `registry/tests/test_destruicao_playwright.py`
+  (telas no navegador: senha errada, pedido, cancelar, arquivo, staff sem permissão).
+- Release: `docs/registry/release-destruicao-segura-e-host-novos-clientes.md` (1.2.0).
