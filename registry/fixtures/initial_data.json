@@ -171,6 +171,16 @@
 },
 {
   "model": "registry.modulo",
+  "pk": "cnpjs_brasil",
+  "fields": {
+    "nome": "CNPJs Brasil",
+    "descricao": "Pesquisa empresas na base da Receita Federal (CNPJs Brasil) e importa como leads do Marketing. Requer o módulo Marketing.",
+    "preco_mensal": "0.00",
+    "ativo": true
+  }
+},
+{
+  "model": "registry.modulo",
   "pk": "parceiros",
   "fields": {
     "nome": "Parceiros",

@@ -12,6 +12,11 @@ par com o ERP ou o SyncAgent. O detalhe continua na doc de release de cada versa
 
 Ate `0.0.64` a versao so somava 1 no ultimo numero; o primeiro release no padrao novo e `1.0.0`.
 
+## [1.3.0] - 2026-12-08
+- Modulo `cnpjs_brasil` (CNPJs Brasil) no catalogo: pesquisa a base da Receita e importa como leads do Marketing;
+  requer `marketing`, fora dos planos (contratado a parte). Migration `0041` (so cria o modulo).
+- Par com ERP `1.15.0`, ordem livre. Ver `docs/registry/release-modulo-cnpjs-brasil.md`.
+
 ## [1.2.0] - 2026-12-06
 - Destruir cliente com trava de seguranca: tela de confirmacao com motivo, slug digitado e senha do proprio
   usuario (permissao `registry.destruir_cliente` ou superusuario; 5 senhas erradas bloqueiam 15 min). O ERP e
