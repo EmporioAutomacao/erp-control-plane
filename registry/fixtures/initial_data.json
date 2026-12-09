@@ -51,6 +51,16 @@
 },
 {
   "model": "registry.modulo",
+  "pk": "cotacoes",
+  "fields": {
+    "nome": "Cotações de Compras",
+    "descricao": "Cotação de vários produtos com vários fornecedores: propostas e revisões, custo real (frete, descontos, tributos, embalagem) e comparativo lado a lado. Requer o módulo Compras.",
+    "preco_mensal": "0.00",
+    "ativo": true
+  }
+},
+{
+  "model": "registry.modulo",
   "pk": "contratos",
   "fields": {
     "nome": "Contratos",

@@ -99,6 +99,7 @@ Cada etapa de provisionamento é registrada em `ProvisionamentoLog` via `MotorPr
 | `caixa` | Caixa | Frente de caixa (PDV) para registro de vendas presenciais |
 | `cobranca` | Cobrança | Gestão de cobranças, boletos e inadimplência |
 | `compras` | Compras | Pedidos de compra e controle de fornecedores |
+| `cotacoes` | Cotações de Compras | Cotação com vários fornecedores e comparativo de custo real. Requer `compras`; fora dos planos |
 | `contratos` | Contratos | Emissão e acompanhamento de contratos com clientes |
 | `dedetizacao` | Dedetização | Gestão de ordens de serviço de dedetização/controle de pragas |
 | `ecommerce` | E-Commerce | Loja virtual integrada ao estoque do ERP |

@@ -12,6 +12,12 @@ par com o ERP ou o SyncAgent. O detalhe continua na doc de release de cada versa
 
 Ate `0.0.64` a versao so somava 1 no ultimo numero; o primeiro release no padrao novo e `1.0.0`.
 
+## [1.4.0] - 2026-12-09
+- Modulo `cotacoes` (Cotacoes de Compras) no catalogo: cotacao de varios produtos com varios fornecedores,
+  propostas, custo real e comparativo; requer `compras`, fora dos planos (contratado a parte). Migration `0042`
+  (so cria o modulo).
+- Par com o ERP que publicar o modulo Cotacoes, ordem livre. Ver `docs/registry/release-modulo-cotacoes.md`.
+
 ## [1.3.0] - 2026-12-08
 - Modulo `cnpjs_brasil` (CNPJs Brasil) no catalogo: pesquisa a base da Receita e importa como leads do Marketing;
   requer `marketing`, fora dos planos (contratado a parte). Migration `0041` (so cria o modulo).
