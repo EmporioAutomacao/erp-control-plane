@@ -206,3 +206,31 @@ class AdminViewTests(_Base):
         with patch("registry.atualizacoes.listar_tags", side_effect=requests.ConnectionError):
             resp = self.client.get(f"/admin/registry/cliente/{cliente.pk}/versao-erp-disponivel/")
         self.assertEqual(resp.json(), {"disponivel": ""})
+
+    def test_versao_erp_disponivel_usa_credenciais_do_docker(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.addCleanup(cache.clear)
+        cliente = self._cliente()
+        with patch("registry.atualizacoes.credenciais_docker_local", return_value=("usuario", "token")), \
+                patch("registry.atualizacoes.listar_tags", return_value=["1.22.0"]) as listar:
+            resp = self.client.get(f"/admin/registry/cliente/{cliente.pk}/versao-erp-disponivel/")
+        self.assertEqual(resp.json(), {"disponivel": "1.22.0"})
+        cfg = listar.call_args.args[0]
+        self.assertEqual((cfg.dockerhub_usuario, cfg.dockerhub_token), ("usuario", "token"))
+
+    def test_le_credenciais_docker_login(self):
+        import base64
+        import json
+        import os
+        import tempfile
+        from pathlib import Path
+        from registry.atualizacoes import credenciais_docker_local
+
+        with tempfile.TemporaryDirectory() as diretorio:
+            auth = base64.b64encode(b"usuario:token").decode()
+            Path(diretorio, "config.json").write_text(json.dumps({
+                "auths": {"https://index.docker.io/v1/": {"auth": auth}},
+            }), encoding="utf-8")
+            with patch.dict(os.environ, {"DOCKER_CONFIG": diretorio}):
+                self.assertEqual(credenciais_docker_local(), ("usuario", "token"))

@@ -409,6 +409,7 @@ class VersaoAgenteAdmin(ModelAdmin):
     def _view_verificar_github(self, request):
         from django.contrib import messages
         from django.core.exceptions import PermissionDenied
+        from .cripto import SegredoIlegivel
         from .github_releases import sync_versoes_from_github
 
         # Grava no catálogo: só por POST (formulário com CSRF) e para quem pode cadastrar e alterar versões.
@@ -857,7 +858,6 @@ class ClienteAdmin(ModelAdmin):
     def _view_versao_erp_disponivel(self, request, pk):
         from django.core.cache import cache
         from django.core.exceptions import PermissionDenied
-        from types import SimpleNamespace
         from . import atualizacoes
         from .provisioning import ERP_IMAGE
 
@@ -867,7 +867,19 @@ class ClienteAdmin(ModelAdmin):
         chave = 'erp_versao_disponivel:' + ERP_IMAGE
         versao = cache.get(chave)
         if not versao:
-            cfg = SimpleNamespace(repositorio=ERP_IMAGE, dockerhub_usuario='', dockerhub_token_cifrado='')
+            from types import SimpleNamespace
+            credenciais = atualizacoes.credenciais_docker_local()
+            if credenciais:
+                usuario, token = credenciais
+            else:
+                configuracao = ConfiguracaoAtualizacao.obter()
+                usuario = configuracao.dockerhub_usuario if configuracao else ''
+                try:
+                    token = configuracao.dockerhub_token if configuracao and usuario else ''
+                except SegredoIlegivel:
+                    token = ''
+            cfg = SimpleNamespace(repositorio=ERP_IMAGE, dockerhub_usuario=usuario,
+                                  dockerhub_token_cifrado=bool(token), dockerhub_token=token)
             resultado = atualizacoes.verificar(cfg)
             versao = resultado['disponivel']
             if versao:

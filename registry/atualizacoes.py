@@ -8,6 +8,8 @@ seriam encerrados no meio). Por isso um **container auxiliar destacado** roda os
 `docker service update` na ordem certa (`web` por último) e guarda o log.
 """
 import logging
+import base64
+import json
 import os
 import re
 import subprocess
@@ -37,6 +39,21 @@ class ErroRegistry(Exception):
 
 class ErroAtualizacao(Exception):
     """A atualização foi recusada ou não pôde ser iniciada (mensagem já em português)."""
+
+
+def credenciais_docker_local():
+    """Credenciais do docker login montadas no CP, sem expô-las na resposta."""
+    caminho = os.path.join(os.environ.get('DOCKER_CONFIG') or os.path.expanduser('~/.docker'), 'config.json')
+    try:
+        with open(caminho, encoding='utf-8') as arquivo:
+            config = json.load(arquivo)
+        auths = config.get('auths', {})
+        entrada = auths.get('https://index.docker.io/v1/') or auths.get('docker.io') or {}
+        valor = entrada.get('auth', '')
+        usuario, token = base64.b64decode(valor, validate=True).decode('utf-8').split(':', 1)
+        return (usuario, token) if usuario and token else None
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
 
 
 # ── Versões ──────────────────────────────────────────────────────────────────

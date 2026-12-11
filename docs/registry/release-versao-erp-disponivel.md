@@ -15,5 +15,11 @@ versão, a tela informa que não foi possível verificar. A data de verificaçã
 em execução e o botão **Verificar versões agora** continuam relacionados à coleta do cliente,
 independente da consulta ao Docker Hub.
 
+Desde a versão 1.5.1 a consulta usa as credenciais de `docker login` em
+`/root/.docker/config.json`, montado no serviço web pelo stack de produção. Se não houver
+credenciais nesse arquivo, usa o usuário e token configurados em **Verificar Atualizações**.
+O usuário precisa ter acesso de leitura ao repositório privado do ERP. A consulta ainda
+falhará caso nenhuma das credenciais disponíveis tenha esse acesso.
+
 Validação: `python manage.py test registry.tests.test_cp_pull.AdminViewTests` cobre a
 presença do campo, a seleção numérica da versão, o cache e a falha de consulta.
