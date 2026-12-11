@@ -7,7 +7,15 @@
 Na seção **Versão Atual** do cliente, a linha do ERP mostra a versão em execução,
 o alvo configurado e a versão mais recente disponível. A versão disponível é a maior
 tag numérica `X.Y.Z` publicada para `emporioautomacao/ararasuite-erp` no Docker Hub;
-tags como `latest` não entram na comparação. Ela não altera o alvo nem inicia uma atualização.
+tags como `latest` não entram na comparação. A consulta não altera o alvo nem inicia uma atualização.
+
+Desde o CP 1.6.0, usuários com permissão de alteração veem **Atualizar** ao lado da versão
+disponível quando ela é maior que a versão detectada. Após confirmação, o CP consulta novamente
+o Docker Hub, aplica a trava anti-downgrade e enfileira `task_atualizar_versao`. O histórico
+de atualizações do cliente registra o resultado; o worker Celery precisa estar em execução.
+O alvo é alterado pelo fluxo existente quando a atualização é concluída. Caso a versão em
+execução seja desconhecida, verifique as versões antes de atualizar. Pedidos repetidos são
+limitados pelo cache por cinco minutos.
 
 O navegador consulta o CP em segundo plano ao abrir a página. O CP consulta o Docker Hub
 e guarda resultados bem-sucedidos no cache por 60 segundos. Se não conseguir obter uma

@@ -409,7 +409,6 @@ class VersaoAgenteAdmin(ModelAdmin):
     def _view_verificar_github(self, request):
         from django.contrib import messages
         from django.core.exceptions import PermissionDenied
-        from .cripto import SegredoIlegivel
         from .github_releases import sync_versoes_from_github
 
         # Grava no catálogo: só por POST (formulário com CSRF) e para quem pode cadastrar e alterar versões.
@@ -845,6 +844,7 @@ class ClienteAdmin(ModelAdmin):
             path('<pk>/sincronizacoes/<int:sync_id>/status/', self.admin_site.admin_view(self._view_status_sincronizacao), name='registry_cliente_sincronizacao_status'),
             path('<pk>/coletar-versoes/', self.admin_site.admin_view(self._view_coletar_versoes), name='registry_cliente_coletar_versoes'),
             path('<pk>/versao-erp-disponivel/', self.admin_site.admin_view(self._view_versao_erp_disponivel), name='registry_cliente_versao_erp_disponivel'),
+            path('<pk>/atualizar-erp/', self.admin_site.admin_view(self._view_atualizar_erp), name='registry_cliente_atualizar_erp'),
             path('<pk>/atualizar-agente/', self.admin_site.admin_view(self._view_atualizar_agente), name='registry_cliente_atualizar_agente'),
             path('<pk>/cancelar-atualizacao-agente/', self.admin_site.admin_view(self._view_cancelar_atualizacao_agente), name='registry_cliente_cancelar_atualizacao_agente'),
             path('<pk>/backup/', self.admin_site.admin_view(self._view_backup), name='registry_cliente_backup'),
@@ -855,17 +855,13 @@ class ClienteAdmin(ModelAdmin):
             path('<pk>/backups/<int:backup_id>/interromper/', self.admin_site.admin_view(self._view_interromper_backup), name='registry_cliente_backup_interromper'),
         ] + urls
 
-    def _view_versao_erp_disponivel(self, request, pk):
+    def _consultar_versao_erp(self, usar_cache=True):
         from django.core.cache import cache
-        from django.core.exceptions import PermissionDenied
         from . import atualizacoes
+        from .cripto import SegredoIlegivel
         from .provisioning import ERP_IMAGE
-
-        cliente = get_object_or_404(self.get_queryset(request), pk=pk)
-        if not self.has_view_permission(request, cliente):
-            raise PermissionDenied
         chave = 'erp_versao_disponivel:' + ERP_IMAGE
-        versao = cache.get(chave)
+        versao = cache.get(chave) if usar_cache else None
         if not versao:
             from types import SimpleNamespace
             credenciais = atualizacoes.credenciais_docker_local()
@@ -884,7 +880,54 @@ class ClienteAdmin(ModelAdmin):
             versao = resultado['disponivel']
             if versao:
                 cache.set(chave, versao, 60)
-        return JsonResponse({'disponivel': versao})
+        return versao
+
+    def _view_versao_erp_disponivel(self, request, pk):
+        from django.core.exceptions import PermissionDenied
+        from .atualizacoes import ha_atualizacao
+        cliente = get_object_or_404(self.get_queryset(request), pk=pk)
+        if not self.has_view_permission(request, cliente):
+            raise PermissionDenied
+        versao = self._consultar_versao_erp()
+        return JsonResponse({'disponivel': versao, 'pode_atualizar': (
+            self.has_change_permission(request, cliente)
+            and ha_atualizacao(cliente.versao_erp_detectada, versao))})
+
+    def _view_atualizar_erp(self, request, pk):
+        from django.contrib import messages
+        from django.core.cache import cache
+        from django.core.exceptions import PermissionDenied
+        from django.views.decorators.http import require_POST
+        from .atualizacoes import ha_atualizacao
+        from .tasks import task_atualizar_versao
+
+        if request.method != 'POST':
+            return require_POST(lambda request: None)(request)
+        cliente = get_object_or_404(self.get_queryset(request), pk=pk)
+        if not self.has_change_permission(request, cliente):
+            raise PermissionDenied
+        destino = f'../change/#general'
+        versao = self._consultar_versao_erp(usar_cache=False)
+        if versao != request.POST.get('versao') or not ha_atualizacao(cliente.versao_erp_detectada, versao):
+            messages.error(request, 'Não foi possível confirmar uma versão mais recente. Verifique novamente.')
+            return redirect(destino)
+        try:
+            versoes.exigir_sem_downgrade(cliente, versao)
+        except versoes.DowngradeRecusado as exc:
+            messages.error(request, str(exc))
+            return redirect(destino)
+        chave = f'erp_atualizacao_pedida:{cliente.pk}'
+        if not cache.add(chave, True, 300):
+            messages.warning(request, 'Uma atualização do ERP já foi solicitada recentemente.')
+            return redirect(destino)
+        try:
+            task_atualizar_versao.delay(str(cliente.pk), versao)
+        except Exception:
+            cache.delete(chave)
+            messages.error(request, 'Não foi possível solicitar a atualização do ERP. Verifique o worker.')
+            return redirect(destino)
+        messages.success(request, f'Atualização do ERP para {versao} solicitada. Acompanhe o histórico de atualizações.')
+        return redirect(destino)
 
     def _view_migrar(self, request, pk):
         from django.contrib import messages
@@ -1832,7 +1875,8 @@ class ClienteAdmin(ModelAdmin):
             '<tr><td style="padding:4px 14px 4px 0;color:#666;">ERP</td>'
             f'<td style="padding:4px 0;font-weight:600;color:{erp_cor};">{escape(erp_det)}</td>'
             f'<td style="padding:4px 0 4px 14px;color:#999;">alvo: {escape(erp_alvo)} · '
-            'disponível: <span id="erp-versao-disponivel">verificando…</span></td></tr>'
+            'disponível: <span id="erp-versao-disponivel">verificando…</span> '
+            '<button type="button" id="erp-atualizar" style="display:none;margin-left:8px;padding:4px 10px;background:#2563eb;color:white;border-radius:4px;">Atualizar</button></td></tr>'
             '<tr><td style="padding:4px 14px 4px 0;color:#666;">SyncAgent</td>'
             f'<td style="padding:4px 0;font-weight:600;">{escape(resumo_agente)}</td>'
             f'<td style="padding:4px 0 4px 14px;color:#999;">{escape(sufixo_n.lstrip(" ·"))}</td></tr>'
@@ -1906,7 +1950,13 @@ class ClienteAdmin(ModelAdmin):
             '<script>(function(){'
             f'  fetch("{reverse("admin:registry_cliente_versao_erp_disponivel", args=[obj.pk])}")'
             '    .then(function(r){if(!r.ok)throw new Error();return r.json();})'
-            '    .then(function(d){document.getElementById("erp-versao-disponivel").textContent=d.disponivel||"não foi possível verificar";})'
+            '    .then(function(d){document.getElementById("erp-versao-disponivel").textContent=d.disponivel||"não foi possível verificar";'
+            '      if(d.pode_atualizar){var b=document.getElementById("erp-atualizar");b.style.display="inline-block";'
+            '      b.onclick=function(){if(!confirm("Atualizar o ERP para " + d.disponivel + "?"))return;'
+            f'      var f=document.createElement("form");f.method="post";f.action="{reverse("admin:registry_cliente_atualizar_erp", args=[obj.pk])}";'
+            '      function campo(n,v){var i=document.createElement("input");i.type="hidden";i.name=n;i.value=v;f.appendChild(i);}'
+            '      campo("csrfmiddlewaretoken",(document.cookie.match(/csrftoken=([^;]+)/)||[])[1]||"");campo("versao",d.disponivel);'
+            '      document.body.appendChild(f);b.disabled=true;f.submit();};}})'
             '    .catch(function(){document.getElementById("erp-versao-disponivel").textContent="não foi possível verificar";});'
             '  if(new URLSearchParams(location.search).get("coletando")!=="1")return;'
             '  setTimeout(function(){'

@@ -12,6 +12,11 @@ par com o ERP ou o SyncAgent. O detalhe continua na doc de release de cada versa
 
 Ate `0.0.64` a versao so somava 1 no ultimo numero; o primeiro release no padrao novo e `1.0.0`.
 
+## [1.6.0] - 2026-12-11
+- Botao junto da versao disponivel para solicitar a atualizacao do ERP do cliente, com confirmacao,
+  verificacao da versao publicada e trava anti-downgrade. Somente o CP; sem migration.
+  Ver `docs/registry/release-versao-erp-disponivel.md`.
+
 ## [1.5.1] - 2026-12-11
 - Corrige a consulta da versao disponivel do ERP privado usando as credenciais Docker do servidor,
   com alternativa nas credenciais de Verificar Atualizacoes. Somente o CP; sem migration.

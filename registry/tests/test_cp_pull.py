@@ -193,8 +193,8 @@ class AdminViewTests(_Base):
         cliente = self._cliente()
         url = f"/admin/registry/cliente/{cliente.pk}/versao-erp-disponivel/"
         with patch("registry.atualizacoes.listar_tags", return_value=["1.9.0", "1.10.0", "latest"]) as listar:
-            self.assertEqual(self.client.get(url).json(), {"disponivel": "1.10.0"})
-            self.assertEqual(self.client.get(url).json(), {"disponivel": "1.10.0"})
+            self.assertEqual(self.client.get(url).json()["disponivel"], "1.10.0")
+            self.assertEqual(self.client.get(url).json()["disponivel"], "1.10.0")
         self.assertEqual(listar.call_count, 1)
         self.assertEqual(listar.call_args.args[0].repositorio, "emporioautomacao/ararasuite-erp")
 
@@ -205,7 +205,7 @@ class AdminViewTests(_Base):
         cliente = self._cliente()
         with patch("registry.atualizacoes.listar_tags", side_effect=requests.ConnectionError):
             resp = self.client.get(f"/admin/registry/cliente/{cliente.pk}/versao-erp-disponivel/")
-        self.assertEqual(resp.json(), {"disponivel": ""})
+        self.assertEqual(resp.json()["disponivel"], "")
 
     def test_versao_erp_disponivel_usa_credenciais_do_docker(self):
         from django.core.cache import cache
@@ -215,7 +215,7 @@ class AdminViewTests(_Base):
         with patch("registry.atualizacoes.credenciais_docker_local", return_value=("usuario", "token")), \
                 patch("registry.atualizacoes.listar_tags", return_value=["1.22.0"]) as listar:
             resp = self.client.get(f"/admin/registry/cliente/{cliente.pk}/versao-erp-disponivel/")
-        self.assertEqual(resp.json(), {"disponivel": "1.22.0"})
+        self.assertEqual(resp.json()["disponivel"], "1.22.0")
         cfg = listar.call_args.args[0]
         self.assertEqual((cfg.dockerhub_usuario, cfg.dockerhub_token), ("usuario", "token"))
 
@@ -234,3 +234,23 @@ class AdminViewTests(_Base):
             }), encoding="utf-8")
             with patch.dict(os.environ, {"DOCKER_CONFIG": diretorio}):
                 self.assertEqual(credenciais_docker_local(), ("usuario", "token"))
+
+    def test_atualizar_erp_confirma_versao_e_enfileira(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.addCleanup(cache.clear)
+        cliente = self._cliente(versao_erp_detectada="1.0.0")
+        url = f"/admin/registry/cliente/{cliente.pk}/atualizar-erp/"
+        with patch("registry.admin.ClienteAdmin._consultar_versao_erp", return_value="1.1.0"), \
+                patch("registry.versoes.exigir_sem_downgrade"), \
+                patch("registry.tasks.task_atualizar_versao.delay") as enviar:
+            self.client.post(url, {"versao": "1.1.0"})
+            self.client.post(url, {"versao": "1.1.0"})
+        enviar.assert_called_once_with(str(cliente.pk), "1.1.0")
+
+    def test_atualizar_erp_recusa_versao_desatualizada(self):
+        cliente = self._cliente(versao_erp_detectada="1.0.0")
+        with patch("registry.admin.ClienteAdmin._consultar_versao_erp", return_value="1.2.0"), \
+                patch("registry.tasks.task_atualizar_versao.delay") as enviar:
+            self.client.post(f"/admin/registry/cliente/{cliente.pk}/atualizar-erp/", {"versao": "1.1.0"})
+        enviar.assert_not_called()
