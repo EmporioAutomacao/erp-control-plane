@@ -843,6 +843,7 @@ class ClienteAdmin(ModelAdmin):
             path('<pk>/sincronizar-plano/', self.admin_site.admin_view(self._view_sincronizar_plano), name='registry_cliente_sincronizar_plano'),
             path('<pk>/sincronizacoes/<int:sync_id>/status/', self.admin_site.admin_view(self._view_status_sincronizacao), name='registry_cliente_sincronizacao_status'),
             path('<pk>/coletar-versoes/', self.admin_site.admin_view(self._view_coletar_versoes), name='registry_cliente_coletar_versoes'),
+            path('<pk>/versao-erp-disponivel/', self.admin_site.admin_view(self._view_versao_erp_disponivel), name='registry_cliente_versao_erp_disponivel'),
             path('<pk>/atualizar-agente/', self.admin_site.admin_view(self._view_atualizar_agente), name='registry_cliente_atualizar_agente'),
             path('<pk>/cancelar-atualizacao-agente/', self.admin_site.admin_view(self._view_cancelar_atualizacao_agente), name='registry_cliente_cancelar_atualizacao_agente'),
             path('<pk>/backup/', self.admin_site.admin_view(self._view_backup), name='registry_cliente_backup'),
@@ -852,6 +853,26 @@ class ClienteAdmin(ModelAdmin):
             path('<pk>/backups/<int:backup_id>/status/', self.admin_site.admin_view(self._view_status_backup), name='registry_cliente_backup_status'),
             path('<pk>/backups/<int:backup_id>/interromper/', self.admin_site.admin_view(self._view_interromper_backup), name='registry_cliente_backup_interromper'),
         ] + urls
+
+    def _view_versao_erp_disponivel(self, request, pk):
+        from django.core.cache import cache
+        from django.core.exceptions import PermissionDenied
+        from types import SimpleNamespace
+        from . import atualizacoes
+        from .provisioning import ERP_IMAGE
+
+        cliente = get_object_or_404(self.get_queryset(request), pk=pk)
+        if not self.has_view_permission(request, cliente):
+            raise PermissionDenied
+        chave = 'erp_versao_disponivel:' + ERP_IMAGE
+        versao = cache.get(chave)
+        if not versao:
+            cfg = SimpleNamespace(repositorio=ERP_IMAGE, dockerhub_usuario='', dockerhub_token_cifrado='')
+            resultado = atualizacoes.verificar(cfg)
+            versao = resultado['disponivel']
+            if versao:
+                cache.set(chave, versao, 60)
+        return JsonResponse({'disponivel': versao})
 
     def _view_migrar(self, request, pk):
         from django.contrib import messages
@@ -1798,7 +1819,8 @@ class ClienteAdmin(ModelAdmin):
             '<table style="margin-top:10px;border-collapse:collapse;font-size:13px;">'
             '<tr><td style="padding:4px 14px 4px 0;color:#666;">ERP</td>'
             f'<td style="padding:4px 0;font-weight:600;color:{erp_cor};">{escape(erp_det)}</td>'
-            f'<td style="padding:4px 0 4px 14px;color:#999;">alvo: {escape(erp_alvo)}</td></tr>'
+            f'<td style="padding:4px 0 4px 14px;color:#999;">alvo: {escape(erp_alvo)} · '
+            'disponível: <span id="erp-versao-disponivel">verificando…</span></td></tr>'
             '<tr><td style="padding:4px 14px 4px 0;color:#666;">SyncAgent</td>'
             f'<td style="padding:4px 0;font-weight:600;">{escape(resumo_agente)}</td>'
             f'<td style="padding:4px 0 4px 14px;color:#999;">{escape(sufixo_n.lstrip(" ·"))}</td></tr>'
@@ -1870,6 +1892,10 @@ class ClienteAdmin(ModelAdmin):
         # ?coletando=1 -> a task acabou de ser disparada; recarrega uma vez.
         script = (
             '<script>(function(){'
+            f'  fetch("{reverse("admin:registry_cliente_versao_erp_disponivel", args=[obj.pk])}")'
+            '    .then(function(r){if(!r.ok)throw new Error();return r.json();})'
+            '    .then(function(d){document.getElementById("erp-versao-disponivel").textContent=d.disponivel||"não foi possível verificar";})'
+            '    .catch(function(){document.getElementById("erp-versao-disponivel").textContent="não foi possível verificar";});'
             '  if(new URLSearchParams(location.search).get("coletando")!=="1")return;'
             '  setTimeout(function(){'
             '    var u=location.pathname;history.replaceState(null,"",u);location.href=u;'

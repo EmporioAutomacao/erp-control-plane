@@ -25,6 +25,7 @@ instalações** (uma por loja/máquina).
 | Versão | Fonte de verdade | Como o CP obtém |
 |---|---|---|
 | ERP em execução | `erp/core/settings.py` `VERSION` | `GET /health/` (público) **ou** `GET /v1/cp/status` |
+| ERP disponível | Maior tag numérica `X.Y.Z` da imagem `emporioautomacao/ararasuite-erp` | API do Docker Hub, consultada pelo CP ao abrir o cadastro |
 | SyncAgent / PDV instalado | `erp/sync_api/models.py` `SyncInstallation.agent_version` (por instalação, atualizado a cada heartbeat ~30s) | `GET /v1/cp/status` (autenticado) |
 
 **SyncAgent × PDV:** `pdv-local` é um artefato único — SyncAgent e app PDV saem
@@ -87,6 +88,10 @@ instalação.
 - **`registry/admin.py`**
   - `versao_atual` (readonly, fieldset "Versão Atual"): 3 linhas resumo + tabela de
     `InstalacaoAgente` + botão **🔄 Verificar versões agora**.
+  - A linha do ERP mostra a versão em execução, o alvo e a versão disponível. Esta última
+    é carregada em segundo plano pela URL `/<pk>/versao-erp-disponivel/`, com cache de
+    60 segundos para consultas bem-sucedidas; falhas são indicadas na tela. É independente
+    da coleta das versões em execução e não altera o alvo do cliente.
   - URL `/<pk>/coletar-versoes/` → `_view_coletar_versoes` → dispara a task,
     redireciona com `?coletando=1`; a página recarrega em ~5s.
   - `list_display`: `col_versao_erp` (detectada × alvo, destaque se divergir).

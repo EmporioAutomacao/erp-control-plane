@@ -12,6 +12,11 @@ par com o ERP ou o SyncAgent. O detalhe continua na doc de release de cada versa
 
 Ate `0.0.64` a versao so somava 1 no ultimo numero; o primeiro release no padrao novo e `1.0.0`.
 
+## [1.5.0] - 2026-12-11
+- A linha do ERP no cadastro do cliente mostra a versao mais recente disponivel no Docker Hub,
+  alem da versao em execucao e do alvo configurado. A consulta ocorre em segundo plano.
+- **Ordem:** somente o CP, sem migration ou alteracao no ERP. Ver `docs/registry/release-versao-erp-disponivel.md`.
+
 ## [1.4.0] - 2026-12-09
 - Modulo `cotacoes` (Cotacoes de Compras) no catalogo: cotacao de varios produtos com varios fornecedores,
   propostas, custo real e comparativo; requer `compras`, fora dos planos (contratado a parte). Migration `0042`

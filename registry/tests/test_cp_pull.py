@@ -184,3 +184,25 @@ class AdminViewTests(_Base):
         self.assertContains(resp, "Verificar versões agora")
         self.assertContains(resp, "1.6.12")
         self.assertContains(resp, "mesma release do SyncAgent")
+        self.assertContains(resp, "erp-versao-disponivel")
+
+    def test_versao_erp_disponivel_consulta_imagem_correta_e_usa_cache(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.addCleanup(cache.clear)
+        cliente = self._cliente()
+        url = f"/admin/registry/cliente/{cliente.pk}/versao-erp-disponivel/"
+        with patch("registry.atualizacoes.listar_tags", return_value=["1.9.0", "1.10.0", "latest"]) as listar:
+            self.assertEqual(self.client.get(url).json(), {"disponivel": "1.10.0"})
+            self.assertEqual(self.client.get(url).json(), {"disponivel": "1.10.0"})
+        self.assertEqual(listar.call_count, 1)
+        self.assertEqual(listar.call_args.args[0].repositorio, "emporioautomacao/ararasuite-erp")
+
+    def test_versao_erp_disponivel_indica_falha(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.addCleanup(cache.clear)
+        cliente = self._cliente()
+        with patch("registry.atualizacoes.listar_tags", side_effect=requests.ConnectionError):
+            resp = self.client.get(f"/admin/registry/cliente/{cliente.pk}/versao-erp-disponivel/")
+        self.assertEqual(resp.json(), {"disponivel": ""})
