@@ -1,7 +1,7 @@
 """Cria o módulo Tabela de frete (frete_tabela) nos CPs já instalados.
 
 O fixture initial_data.json só vale para instalações novas. Contratado à parte,
-em Cliente.modulos_ativos; no ERP (>= 1.29.0) libera Vendas > Tabelas de frete e
+em Cliente.modulos_ativos; no ERP (>= 1.30.0) libera Vendas > Tabelas de frete e
 a cotação pela tabela própria no carrinho do site, na página do produto e no
 orçamento/venda. Sem o módulo, a tabela não aparece nem cota.
 """
