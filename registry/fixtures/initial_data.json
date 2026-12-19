@@ -71,6 +71,16 @@
 },
 {
   "model": "registry.modulo",
+  "pk": "pagamentos",
+  "fields": {
+    "nome": "Pagamentos online",
+    "descricao": "Pagamento do pedido do site pelo Mercado Pago (cartão, Pix e boleto), uma conta por empresa: aprovado vira venda com o título quitado no caixa.",
+    "preco_mensal": "0.00",
+    "ativo": true
+  }
+},
+{
+  "model": "registry.modulo",
   "pk": "contratos",
   "fields": {
     "nome": "Contratos",
