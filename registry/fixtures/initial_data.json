@@ -61,6 +61,16 @@
 },
 {
   "model": "registry.modulo",
+  "pk": "melhor_envio",
+  "fields": {
+    "nome": "Melhor Envio",
+    "descricao": "Etiquetas de frete pelo Melhor Envio no orçamento e na venda: cotar, enviar ao carrinho, comprar com saldo, gerar, imprimir, rastrear e cancelar. A cotação no carrinho do site funciona só com a conexão ativa.",
+    "preco_mensal": "0.00",
+    "ativo": true
+  }
+},
+{
+  "model": "registry.modulo",
   "pk": "contratos",
   "fields": {
     "nome": "Contratos",

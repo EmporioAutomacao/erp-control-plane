@@ -12,6 +12,11 @@ par com o ERP ou o SyncAgent. O detalhe continua na doc de release de cada versa
 
 Ate `0.0.64` a versao so somava 1 no ultimo numero; o primeiro release no padrao novo e `1.0.0`.
 
+## [1.7.0] - 2026-12-19
+- Módulo `melhor_envio` (Melhor Envio) no catálogo: etiquetas de frete no orçamento/venda do ERP. Fica fora dos
+  planos (contratado à parte). A migration `0043` só cria o módulo.
+- Par com o ERP 1.28.0, ordem livre. Ver `docs/registry/release-modulo-melhor-envio.md`.
+
 ## [1.6.0] - 2026-12-11
 - Botao junto da versao disponivel para solicitar a atualizacao do ERP do cliente, com confirmacao,
   verificacao da versao publicada e trava anti-downgrade. Somente o CP; sem migration.

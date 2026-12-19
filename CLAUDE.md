@@ -100,6 +100,7 @@ Cada etapa de provisionamento é registrada em `ProvisionamentoLog` via `MotorPr
 | `cobranca` | Cobrança | Gestão de cobranças, boletos e inadimplência |
 | `compras` | Compras | Pedidos de compra e controle de fornecedores |
 | `cotacoes` | Cotações de Compras | Cotação com vários fornecedores e comparativo de custo real. Requer `compras`; fora dos planos |
+| `melhor_envio` | Melhor Envio | Etiquetas de frete no orçamento/venda (ERP >= 1.28.0). A cotação no carrinho do site não depende do módulo; fora dos planos |
 | `contratos` | Contratos | Emissão e acompanhamento de contratos com clientes |
 | `dedetizacao` | Dedetização | Gestão de ordens de serviço de dedetização/controle de pragas |
 | `ecommerce` | E-Commerce | Loja virtual integrada ao estoque do ERP |
