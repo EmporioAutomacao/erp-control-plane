@@ -12,6 +12,12 @@ par com o ERP ou o SyncAgent. O detalhe continua na doc de release de cada versa
 
 Ate `0.0.64` a versao so somava 1 no ultimo numero; o primeiro release no padrao novo e `1.0.0`.
 
+## [1.8.0] - 2026-12-19
+- Módulo `frete_tabela` (Tabela de frete) no catálogo: frete próprio por faixa de CEP e peso no ERP. Migration `0045`.
+- Módulo `pagamentos` (Pagamentos online, Mercado Pago no site) no catálogo: migration `0044`. O app do ERP ainda
+  não saiu em release; ligar o módulo antes disso não muda nada no cliente.
+- Par com o ERP 1.29.0 (`frete_tabela`), ordem livre. Ver `docs/registry/release-modulos-frete-tabela-pagamentos.md`.
+
 ## [1.7.0] - 2026-12-19
 - Módulo `melhor_envio` (Melhor Envio) no catálogo: etiquetas de frete no orçamento/venda do ERP. Fica fora dos
   planos (contratado à parte). A migration `0043` só cria o módulo.

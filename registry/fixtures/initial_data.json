@@ -81,6 +81,16 @@
 },
 {
   "model": "registry.modulo",
+  "pk": "frete_tabela",
+  "fields": {
+    "nome": "Tabela de frete",
+    "descricao": "Frete próprio por serviço, faixa de CEP e peso (Correios sem contrato, transportadora sem API), importado por CSV: cota no carrinho do site, na página do produto e no orçamento/venda.",
+    "preco_mensal": "0.00",
+    "ativo": true
+  }
+},
+{
+  "model": "registry.modulo",
   "pk": "contratos",
   "fields": {
     "nome": "Contratos",

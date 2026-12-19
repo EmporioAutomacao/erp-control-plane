@@ -101,6 +101,8 @@ Cada etapa de provisionamento é registrada em `ProvisionamentoLog` via `MotorPr
 | `compras` | Compras | Pedidos de compra e controle de fornecedores |
 | `cotacoes` | Cotações de Compras | Cotação com vários fornecedores e comparativo de custo real. Requer `compras`; fora dos planos |
 | `melhor_envio` | Melhor Envio | Etiquetas de frete no orçamento/venda (ERP >= 1.28.0). A cotação no carrinho do site não depende do módulo; fora dos planos |
+| `frete_tabela` | Tabela de frete | Frete próprio por faixa de CEP e peso no carrinho do site, página do produto e orçamento/venda (ERP >= 1.29.0). Sem o módulo a tabela não cota; fora dos planos |
+| `pagamentos` | Pagamentos online | Pagamento do pedido do site pelo Mercado Pago. O app do ERP ainda não saiu em release (branch `feat/pagamentos`): ligar o módulo antes disso não muda nada no cliente; fora dos planos |
 | `contratos` | Contratos | Emissão e acompanhamento de contratos com clientes |
 | `dedetizacao` | Dedetização | Gestão de ordens de serviço de dedetização/controle de pragas |
 | `ecommerce` | E-Commerce | Loja virtual integrada ao estoque do ERP |
