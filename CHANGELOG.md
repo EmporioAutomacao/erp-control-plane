@@ -12,6 +12,12 @@ par com o ERP ou o SyncAgent. O detalhe continua na doc de release de cada versa
 
 Ate `0.0.64` a versao so somava 1 no ultimo numero; o primeiro release no padrao novo e `1.0.0`.
 
+## [1.9.0] - 2026-12-27
+- O módulo `pagamentos` (Pagamentos online) passa a ser `mercadopago` (Mercado Pago). A migration `0046` leva clientes,
+  planos, preço e situação e remove o antigo.
+- Par com o ERP 1.35.0, ordem livre; para ligar o módulo os dois precisam estar atualizados. Cliente que já o tinha precisa
+  de "Aplicar Configurações". Ver `docs/registry/release-modulo-mercadopago.md`.
+
 ## [1.8.0] - 2026-12-19
 - Módulo `frete_tabela` (Tabela de frete) no catálogo: frete próprio por faixa de CEP e peso no ERP. Migration `0045`.
 - Módulo `pagamentos` (Pagamentos online, Mercado Pago no site) no catálogo: migration `0044`. O app do ERP ainda

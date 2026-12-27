@@ -222,7 +222,7 @@ class AdminTests(_Base):
         self.assertEqual(resp.status_code, 200)
         html = resp.content.decode()
         self.assertIn('<option value="1.7.0" selected>', html)
-        self.assertNotIn("1.9.0", html)
+        self.assertNotIn('value="1.9.0"', html)
         self.assertIn('name="instalacao" value="agent-01"', html)
         self.assertIn("Centro", html)
 
