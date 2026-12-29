@@ -103,6 +103,7 @@ Cada etapa de provisionamento é registrada em `ProvisionamentoLog` via `MotorPr
 | `melhor_envio` | Melhor Envio | Etiquetas de frete no orçamento/venda (ERP >= 1.28.0). A cotação no carrinho do site não depende do módulo; fora dos planos |
 | `frete_tabela` | Tabela de frete | Frete próprio por faixa de CEP e peso no carrinho do site, página do produto e orçamento/venda (ERP >= 1.30.0). Sem o módulo a tabela não cota; fora dos planos |
 | `mercadopago` | Mercado Pago | Pagamento do pedido do site pelo Mercado Pago (ERP >= 1.35.0; até o CP 1.8.0 chamava `pagamentos`). Cada instituição de pagamento terá módulo próprio; fora dos planos |
+| `cashback` | Cashback | Saldo promocional do cliente ganho no site e nas vendas do ERP (app `cashback`). Só contratar quando o ERP já permitir usar o saldo (entregas E3 e E4); fora dos planos |
 | `contratos` | Contratos | Emissão e acompanhamento de contratos com clientes |
 | `dedetizacao` | Dedetização | Gestão de ordens de serviço de dedetização/controle de pragas |
 | `ecommerce` | E-Commerce | Loja virtual integrada ao estoque do ERP |

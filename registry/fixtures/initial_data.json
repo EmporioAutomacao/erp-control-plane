@@ -91,6 +91,16 @@
 },
 {
   "model": "registry.modulo",
+  "pk": "cashback",
+  "fields": {
+    "nome": "Cashback",
+    "descricao": "Programa de recompra: o cliente ganha de volta parte do que pagou no site e nas vendas do ERP, com regras por produto, níveis, carência e validade.",
+    "preco_mensal": "0.00",
+    "ativo": true
+  }
+},
+{
+  "model": "registry.modulo",
   "pk": "contratos",
   "fields": {
     "nome": "Contratos",
