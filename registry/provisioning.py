@@ -133,9 +133,13 @@ class MotorProvisionamento:
             self._log('subir_stack', 'concluido', f'Modo migração: região {regiao}, web/cron em 0, Traefik desligado')
             return
         # Entrypoint handles: pgvector, migrations, superuser creation
-        self._aguardar_servico(f'{slug}_web', timeout=180)
-        if CHECK_HTTP_HEALTH:
-            self._aguardar_http(f'https://{subdominio}/health/', timeout=180)
+        try:
+            self._aguardar_servico(f'{slug}_web', timeout=180)
+            if CHECK_HTTP_HEALTH:
+                self._aguardar_versao(versao)
+        except TimeoutError as exc:
+            self._log('subir_stack', 'erro', str(exc))
+            raise
         self._log('subir_stack', 'concluido')
         self._log('criar_superuser', 'concluido', f'senha_temp:{senha_temp}')
 
@@ -175,9 +179,7 @@ class MotorProvisionamento:
         if not self._fora_do_ar():
             self._aguardar_servico(f'{slug}_web', timeout=120)
             if CHECK_HTTP_HEALTH:
-                # Um 200 não basta: a versão antiga também responde 200. Só conclui com a nova no ar.
-                from .migracao import health_publico
-                health_publico(self.cliente, versao_nova)
+                self._aguardar_versao(versao_nova)
         # Só depois do web, que roda as migrations no entrypoint: o cron nunca
         # fica com código antigo contra o schema novo (era o que matava o loop).
         self.sincronizar_servico_cron(versao_nova)
@@ -350,6 +352,17 @@ class MotorProvisionamento:
                 return
             time.sleep(5)
         raise TimeoutError(f'Serviço {service_name} não ficou Running em {timeout}s')
+
+    def _aguardar_versao(self, versao):
+        """Só volta com a versão pedida no ar: a antiga também responde 200 no `/health/` durante a troca.
+
+        Sem número para comparar (`latest`, só na primeira implantação), basta o 200.
+        """
+        if versoes.eh_semver(versao):
+            from .migracao import health_publico
+            health_publico(self.cliente, versao)
+        else:
+            self._aguardar_http(f'https://{self.cliente.subdominio}/health/', timeout=180)
 
     def _aguardar_http(self, url, timeout=180):
         from . import http_publico

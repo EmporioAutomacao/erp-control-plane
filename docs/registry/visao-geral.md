@@ -88,7 +88,7 @@ task_provisionar_tenant
     │       ├── [criar_superuser]  log 'pendente' com senha_temp antes do deploy
     │       ├── [subir_stack]      docker stack deploy --with-registry-auth
     │       │       ├── aguardar servico {slug}_web ficar Running (timeout 180s)
-    │       │       └── aguardar GET /health/ retornar 200 (se PROVISIONING_CHECK_HTTP=true)
+    │       │       └── aguardar GET /health/ retornar 200 com a versao pedida (se PROVISIONING_CHECK_HTTP=true)
     │       └── status → ativo  (via Tenant.objects.filter(pk=...).update(...))
     └── em caso de excecao: status → erro_provisao, Celery retry (max 3x, delay 60s)
 ```

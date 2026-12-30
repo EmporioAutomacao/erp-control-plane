@@ -23,6 +23,11 @@ Até lá, o cron e o MCP continuam na versão anterior e o alvo não muda. Se o 
 **Erro** com a última resposta recebida e a tarefa tenta de novo (até 2 vezes, cada uma com sua linha).
 Não vale para cliente fora do ar nem com `PROVISIONING_CHECK_HTTP=false`.
 
+Desde o CP 1.10.2 o **Re-provisionar** e o provisionamento seguem a mesma regra (`MotorProvisionamento._aguardar_versao`):
+o cliente só volta a **Ativo** com a versão pedida no ar. Se o prazo acabar, a etapa `subir_stack` do log registra o motivo,
+o status vira **Erro no Provisionamento** e a tarefa tenta de novo (até 3 vezes). Na primeira implantação com `latest` não há número
+para comparar, e basta o 200.
+
 O navegador consulta o CP em segundo plano ao abrir a página. O CP consulta o Docker Hub
 e guarda resultados bem-sucedidos no cache por 60 segundos. Se não conseguir obter uma
 versão, a tela informa que não foi possível verificar. A data de verificação das versões

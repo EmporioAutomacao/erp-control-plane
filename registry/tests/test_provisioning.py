@@ -123,7 +123,8 @@ class MotorProvisionamentoImagemTests(SimpleTestCase):
         self.passos = []
         self.motor.sincronizar_servico_cron = lambda versao: self.passos.append(('cron', versao))
         self.motor.sincronizar_servico_mcp = lambda versao: self.passos.append(('mcp', versao))
-        with patch('registry.provisioning.versoes'), patch('registry.provisioning.subprocess.run'), \
+        with patch('registry.provisioning.versoes.exigir_sem_downgrade'), \
+                patch('registry.provisioning.versoes.registrar_versao_vista'), patch('registry.provisioning.subprocess.run'), \
                 patch('registry.provisioning.CHECK_HTTP_HEALTH', True), \
                 patch('registry.models.Cliente.objects.filter') as filtro, \
                 patch('registry.migracao.http_publico.abrir', side_effect=abrir) as self.abrir, \

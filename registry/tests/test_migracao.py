@@ -785,6 +785,49 @@ class ModoMigracaoProvisionamentoTests(TestCase):
         self.assertIsNotNone(self.cliente.data_ativacao)
         self.assertEqual(self.cliente.integracao_secret, env['CP_SHARED_SECRET'])
 
+    def _reprovisionar_com_health(self, *versoes_no_ar):
+        """Re-provisiona com o /health/ devolvendo estas versões em sequência (a última se repete)."""
+        (self.dir / '.env').write_text('\n'.join(f'{k}={v}' for k, v in SEGREDOS.items()))
+        relogio = SimpleNamespace(agora=0)
+        fila = list(versoes_no_ar)
+
+        def dormir(segundos):
+            relogio.agora += segundos
+
+        def abrir(url, timeout=10):
+            versao = fila.pop(0) if len(fila) > 1 else fila[0]
+            return SimpleNamespace(status=200, read=lambda: ('{"version": "%s"}' % versao).encode())
+
+        with patch('registry.cp_push.SincronizadorPlano'), patch('registry.provisioning.CHECK_HTTP_HEALTH', True), \
+                patch('registry.provisioning.MotorProvisionamento._aguardar_servico'), \
+                patch('registry.http_publico.abrir', side_effect=abrir) as self.abrir, \
+                patch('registry.migracao.time', SimpleNamespace(monotonic=lambda: relogio.agora, sleep=dormir)):
+            self._motor().executar()
+
+    def test_reprovisionar_espera_a_versao_pedida_responder(self):
+        self._reprovisionar_com_health('0.0.140', '0.0.140', '0.0.143')
+        self.assertEqual(self.abrir.call_count, 3)
+        self.cliente.refresh_from_db()
+        self.assertEqual(self.cliente.status, 'ativo')
+        self.assertEqual(self.cliente.logs.get(etapa='subir_stack').status, 'concluido')
+
+    def test_reprovisionar_nao_conclui_com_a_versao_antiga_no_ar(self):
+        with self.assertRaisesMessage(TimeoutError, 'versão 0.0.140'):
+            self._reprovisionar_com_health('0.0.140')
+        self.cliente.refresh_from_db()
+        self.assertEqual(self.cliente.status, 'suspenso')
+        self.assertIsNone(self.cliente.data_ativacao)
+        log = self.cliente.logs.get(etapa='subir_stack')
+        self.assertEqual(log.status, 'erro')
+        self.assertIn('0.0.140', log.mensagem)
+
+    def test_primeira_implantacao_com_latest_basta_o_200(self):
+        with patch('registry.provisioning.versoes.resolver_versao', return_value='latest'):
+            self._reprovisionar_com_health('1.41.1')
+        self.assertEqual(self.abrir.call_count, 1)
+        self.cliente.refresh_from_db()
+        self.assertEqual(self.cliente.status, 'ativo')
+
 
 class LimparResiduaisTests(_Base):
     VOLUMES = ['acme_pgdata', 'acme_media', 'acme_backups']

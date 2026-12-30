@@ -12,6 +12,11 @@ par com o ERP ou o SyncAgent. O detalhe continua na doc de release de cada versa
 
 Ate `0.0.64` a versao so somava 1 no ultimo numero; o primeiro release no padrao novo e `1.0.0`.
 
+## [1.10.2] - 2026-12-30
+- "Re-provisionar" e o provisionamento também só deixam o cliente Ativo quando o `/health/` responde com a versão pedida.
+  Sem resposta no prazo, a etapa `subir_stack` do log mostra Erro com o motivo (antes ficava em Executando).
+- Sem migration e sem par com ERP ou SyncAgent. Ver `docs/registry/release-versao-erp-disponivel.md`.
+
 ## [1.10.1] - 2026-12-30
 - "Atualizar versão" do cliente só fica Concluída quando o `/health/` responde com a versão nova (até 5 minutos). Antes,
   qualquer resposta 200 bastava, inclusive a da versão antiga. Sem resposta no prazo, o histórico registra Erro com o motivo.
