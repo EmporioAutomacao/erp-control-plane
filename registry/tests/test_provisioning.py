@@ -102,6 +102,47 @@ class MotorProvisionamentoImagemTests(SimpleTestCase):
             versao_erp='0.0.71',
         )
 
+    def _atualizar_com_health(self, *respostas):
+        """Roda a atualização para 1.41.1 com as respostas do /health/; cada tentativa avança 10 s."""
+        relogio = SimpleNamespace(agora=0)
+
+        def dormir(segundos):
+            relogio.agora += segundos
+
+        fila = list(respostas)
+
+        def abrir(url, timeout=10):
+            self.assertEqual(url, 'https://acme.ararasuite.com.br/health/')
+            atual = fila.pop(0) if len(fila) > 1 else fila[0]
+            if isinstance(atual, Exception):
+                raise atual
+            corpo = json.dumps({'status': 'ok', 'version': atual}).encode()
+            return SimpleNamespace(status=200, read=lambda: corpo)
+
+        self.motor._aguardar_servico = lambda *args, **kwargs: None
+        self.passos = []
+        self.motor.sincronizar_servico_cron = lambda versao: self.passos.append(('cron', versao))
+        self.motor.sincronizar_servico_mcp = lambda versao: self.passos.append(('mcp', versao))
+        with patch('registry.provisioning.versoes'), patch('registry.provisioning.subprocess.run'), \
+                patch('registry.provisioning.CHECK_HTTP_HEALTH', True), \
+                patch('registry.models.Cliente.objects.filter') as filtro, \
+                patch('registry.migracao.http_publico.abrir', side_effect=abrir) as self.abrir, \
+                patch('registry.migracao.time', SimpleNamespace(monotonic=lambda: relogio.agora, sleep=dormir)):
+            self.gravar = filtro.return_value.update
+            self.motor.atualizar_versao('1.41.1')
+
+    def test_atualizar_versao_espera_a_versao_nova_responder(self):
+        self._atualizar_com_health('1.36.0', OSError('502'), '1.41.1')
+        self.assertEqual(self.abrir.call_count, 3)
+        self.assertEqual(self.passos, [('cron', '1.41.1'), ('mcp', '1.41.1')])
+        self.gravar.assert_called_once_with(versao_erp='1.41.1')
+
+    def test_atualizar_versao_nao_conclui_com_a_versao_antiga_no_ar(self):
+        with self.assertRaisesMessage(TimeoutError, 'versão 1.36.0'):
+            self._atualizar_com_health('1.36.0')
+        self.assertEqual(self.passos, [])
+        self.gravar.assert_not_called()
+
 
 SPEC_WEB = {
     'TaskTemplate': {

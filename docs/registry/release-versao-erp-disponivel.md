@@ -17,6 +17,12 @@ O alvo é alterado pelo fluxo existente quando a atualização é concluída. Ca
 execução seja desconhecida, verifique as versões antes de atualizar. Pedidos repetidos são
 limitados pelo cache por cinco minutos.
 
+Desde o CP 1.10.1, a atualização só fica **Concluída** quando o `/health/` público do cliente responde com a versão nova
+(`migracao.health_publico`, até 5 minutos). Antes, qualquer resposta 200 bastava, inclusive a da versão antiga.
+Até lá, o cron e o MCP continuam na versão anterior e o alvo não muda. Se o prazo acabar, o histórico registra
+**Erro** com a última resposta recebida e a tarefa tenta de novo (até 2 vezes, cada uma com sua linha).
+Não vale para cliente fora do ar nem com `PROVISIONING_CHECK_HTTP=false`.
+
 O navegador consulta o CP em segundo plano ao abrir a página. O CP consulta o Docker Hub
 e guarda resultados bem-sucedidos no cache por 60 segundos. Se não conseguir obter uma
 versão, a tela informa que não foi possível verificar. A data de verificação das versões

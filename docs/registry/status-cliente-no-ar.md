@@ -28,7 +28,7 @@ A tela pede confirmação antes de salvar uma mudança que tira o site do ar ou 
 ## Outras operações com o cliente fora do ar
 
 - **Aplicar Configurações:** se precisar criar o cron, ele nasce em 0.
-- **Atualizar versão:** troca a imagem sem esperar o web, e as migrations rodam ao religar.
+- **Atualizar versão:** troca a imagem sem esperar o web nem conferir a versão no `/health/`, e as migrations rodam ao religar.
 - **Restauração:** devolve as réplicas de antes, então o cliente continua fora do ar.
 - **Re-provisionar:** sobe o stack com 1 réplica e marca o cliente como Ativo. Ele volta ao ar de propósito.
 - **Redeploy do stack do cliente pelo Portainer:** volta às réplicas do `stack.yml` sem mudar o status. Evite.

@@ -152,7 +152,8 @@ class MotorForaDoArTests(TestCase):
     def test_atualizar_versao_fora_do_ar_nao_espera_o_web(self):
         cliente = _cliente(status='suspenso')
         motor = MotorProvisionamento(cliente)
-        with patch.object(motor, '_aguardar_servico') as aguardar, patch.object(motor, '_aguardar_http') as http, \
+        with patch.object(motor, '_aguardar_servico') as aguardar, \
+                patch('registry.migracao.health_publico') as http, \
                 patch.object(motor, 'sincronizar_servico_cron') as cron,                 patch.object(motor, 'sincronizar_servico_mcp') as mcp_sync:
             motor.atualizar_versao('0.0.149')
         aguardar.assert_not_called()

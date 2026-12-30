@@ -12,6 +12,11 @@ par com o ERP ou o SyncAgent. O detalhe continua na doc de release de cada versa
 
 Ate `0.0.64` a versao so somava 1 no ultimo numero; o primeiro release no padrao novo e `1.0.0`.
 
+## [1.10.1] - 2026-12-30
+- "Atualizar versão" do cliente só fica Concluída quando o `/health/` responde com a versão nova (até 5 minutos). Antes,
+  qualquer resposta 200 bastava, inclusive a da versão antiga. Sem resposta no prazo, o histórico registra Erro com o motivo.
+- Sem migration e sem par com ERP ou SyncAgent. Ver `docs/registry/release-versao-erp-disponivel.md`.
+
 ## [1.10.0] - 2026-12-29
 - Módulo `cashback` (Cashback) no catálogo, fora dos planos, com preço 0,00 a definir. Migration `0047`.
 - Par com o ERP 1.41.0, ordem livre; para ligar o módulo os dois precisam estar atualizados. Ver

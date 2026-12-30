@@ -164,7 +164,6 @@ class MotorProvisionamento:
 
     def atualizar_versao(self, versao_nova):
         slug = self.cliente.slug
-        subdominio = self.cliente.subdominio
         versoes.exigir_sem_downgrade(self.cliente, versao_nova)
         subprocess.run(
             ['docker', 'service', 'update', '--with-registry-auth',
@@ -176,7 +175,9 @@ class MotorProvisionamento:
         if not self._fora_do_ar():
             self._aguardar_servico(f'{slug}_web', timeout=120)
             if CHECK_HTTP_HEALTH:
-                self._aguardar_http(f'https://{subdominio}/health/', timeout=120)
+                # Um 200 não basta: a versão antiga também responde 200. Só conclui com a nova no ar.
+                from .migracao import health_publico
+                health_publico(self.cliente, versao_nova)
         # Só depois do web, que roda as migrations no entrypoint: o cron nunca
         # fica com código antigo contra o schema novo (era o que matava o loop).
         self.sincronizar_servico_cron(versao_nova)
