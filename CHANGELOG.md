@@ -12,6 +12,11 @@ par com o ERP ou o SyncAgent. O detalhe continua na doc de release de cada versa
 
 Ate `0.0.64` a versao so somava 1 no ultimo numero; o primeiro release no padrao novo e `1.0.0`.
 
+## [1.10.0] - 2026-12-29
+- Módulo `cashback` (Cashback) no catálogo, fora dos planos, com preço 0,00 a definir. Migration `0047`.
+- Par com o ERP 1.41.0, ordem livre; para ligar o módulo os dois precisam estar atualizados. Ver
+  `docs/registry/release-modulo-cashback.md`.
+
 ## [1.9.0] - 2026-12-27
 - O módulo `pagamentos` (Pagamentos online) passa a ser `mercadopago` (Mercado Pago). A migration `0046` leva clientes,
   planos, preço e situação e remove o antigo.
