@@ -50,11 +50,11 @@ def credenciais_integracoes(slugs_modulos) -> dict:
     """
     if 'google_merchant' not in slugs_modulos:
         return {}
-    client_id = settings.GOOGLE_MERCHANT_CLIENT_ID
-    client_secret = settings.GOOGLE_MERCHANT_CLIENT_SECRET
+    client_id = settings.GOOGLE_OAUTH_CLIENT_ID
+    client_secret = settings.GOOGLE_OAUTH_CLIENT_SECRET
     if not (client_id and client_secret):
         return {}
-    return {'GOOGLE_MERCHANT_CLIENT_ID': client_id, 'GOOGLE_MERCHANT_CLIENT_SECRET': client_secret}
+    return {'GOOGLE_OAUTH_CLIENT_ID': client_id, 'GOOGLE_OAUTH_CLIENT_SECRET': client_secret}
 
 
 class MotorProvisionamento:

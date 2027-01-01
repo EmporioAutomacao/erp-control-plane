@@ -15,7 +15,7 @@ o `code`; o ERP usa PKCE, então o `code` sozinho não serve para mais ninguém.
 
 ## Credenciais
 
-`GOOGLE_MERCHANT_CLIENT_ID` e `GOOGLE_MERCHANT_CLIENT_SECRET` ficam no ambiente do CP (`web` e `celery`, ver
+`GOOGLE_OAUTH_CLIENT_ID` e `GOOGLE_OAUTH_CLIENT_SECRET` ficam no ambiente do CP (`web` e `celery`, ver
 `stack-prod.yml`) e vão para o ERP só do cliente com o módulo contratado e com o par completo. O segredo nunca aparece em
 tela nem em log. Trocar o segredo: atualizar o ambiente do CP e usar "Aplicar Configurações" em cada cliente com o módulo.
 

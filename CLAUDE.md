@@ -427,7 +427,7 @@ O `entrypoint.sh` roda `manage.py carregar_dados_iniciais` a cada boot do `web`.
 
 ### Relay OAuth e credenciais do Google Merchant
 
-O repasse de retorno OAuth é um só, em `registry/oauth_relay.py::repassar_retorno` (Arpa e Google); provedor novo cria uma view fina sobre ele, nunca copia a validação. O app OAuth do Google é da Arara: `GOOGLE_MERCHANT_CLIENT_ID`/`_SECRET` ficam no ambiente do CP e chegam ao ERP só por `provisioning.py::credenciais_integracoes`, para quem tem o módulo `google_merchant` contratado. Nunca exibir nem logar o segredo. Doc: `docs/registry/google-merchant.md`.
+O repasse de retorno OAuth é um só, em `registry/oauth_relay.py::repassar_retorno` (Arpa e Google); provedor novo cria uma view fina sobre ele, nunca copia a validação. O app OAuth do Google é da Arara: `GOOGLE_OAUTH_CLIENT_ID`/`_SECRET` ficam no ambiente do CP e chegam ao ERP só por `provisioning.py::credenciais_integracoes`, para quem tem o módulo `google_merchant` contratado. Nunca exibir nem logar o segredo. Doc: `docs/registry/google-merchant.md`.
 
 ### Página de Ajuda do admin
 

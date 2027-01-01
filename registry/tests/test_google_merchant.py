@@ -8,7 +8,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from registry.models import Cliente, Modulo, Plano
 from registry.provisioning import MotorProvisionamento, credenciais_integracoes
 
-CREDENCIAIS = {"GOOGLE_MERCHANT_CLIENT_ID": "id.apps.example", "GOOGLE_MERCHANT_CLIENT_SECRET": "segredo-x"}
+CREDENCIAIS = {"GOOGLE_OAUTH_CLIENT_ID": "id.apps.example", "GOOGLE_OAUTH_CLIENT_SECRET": "segredo-x"}
 
 
 class RelayGoogleTests(TestCase):
@@ -60,7 +60,7 @@ class CredenciaisTests(SimpleTestCase):
     def test_so_para_quem_contratou_e_com_o_par_completo(self):
         self.assertEqual(credenciais_integracoes(["ecommerce", "google_merchant"]), CREDENCIAIS)
         self.assertEqual(credenciais_integracoes(["ecommerce"]), {})
-        with override_settings(GOOGLE_MERCHANT_CLIENT_SECRET=""):
+        with override_settings(GOOGLE_OAUTH_CLIENT_SECRET=""):
             self.assertEqual(credenciais_integracoes(["google_merchant"]), {})
 
 
@@ -71,7 +71,7 @@ class AmbienteDoClienteTests(TestCase):
         cliente = Cliente.objects.create(nome="C", slug="c", subdominio="c.x", cnpj="1", plano=Plano.objects.get(pk="pro"))
         motor = MotorProvisionamento.__new__(MotorProvisionamento)
         motor.cliente = cliente
-        self.assertNotIn("GOOGLE_MERCHANT_CLIENT_SECRET", motor.montar_env({}))
+        self.assertNotIn("GOOGLE_OAUTH_CLIENT_SECRET", motor.montar_env({}))
         cliente.modulos_ativos.add(Modulo.objects.get(pk="google_merchant"))
         env = motor.montar_env({})
         self.assertEqual({k: env[k] for k in CREDENCIAIS}, CREDENCIAIS)

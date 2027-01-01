@@ -45,8 +45,8 @@ services:
       SAAS_DOMAIN: "${CP_DOMAIN}"                             # usado na landing para preview do subdomínio
       ERP_LATEST_VERSION: "${ERP_LATEST_VERSION:-latest}"     # versão do ERP usada em novos provisionamentos
       PROVISIONING_CHECK_HTTP: "true"                         # aguarda HTTP /health/ após deploy do cliente
-      GOOGLE_MERCHANT_CLIENT_ID: "${GOOGLE_MERCHANT_CLIENT_ID:-}"        # app OAuth da Arara no Google Cloud
-      GOOGLE_MERCHANT_CLIENT_SECRET: "${GOOGLE_MERCHANT_CLIENT_SECRET:-}"
+      GOOGLE_OAUTH_CLIENT_ID: "${GOOGLE_OAUTH_CLIENT_ID:-}"        # app OAuth da Arara no Google Cloud
+      GOOGLE_OAUTH_CLIENT_SECRET: "${GOOGLE_OAUTH_CLIENT_SECRET:-}"
       EMAIL_HOST: "${EMAIL_HOST}"
       EMAIL_PORT: "${EMAIL_PORT:-587}"
       EMAIL_HOST_USER: "${EMAIL_HOST_USER}"
@@ -130,8 +130,8 @@ services:
       ERP_DOMAIN: "${CP_DOMAIN}"
       ERP_LATEST_VERSION: "${ERP_LATEST_VERSION:-latest}"
       PROVISIONING_CHECK_HTTP: "true"
-      GOOGLE_MERCHANT_CLIENT_ID: "${GOOGLE_MERCHANT_CLIENT_ID:-}"        # app OAuth da Arara no Google Cloud
-      GOOGLE_MERCHANT_CLIENT_SECRET: "${GOOGLE_MERCHANT_CLIENT_SECRET:-}"
+      GOOGLE_OAUTH_CLIENT_ID: "${GOOGLE_OAUTH_CLIENT_ID:-}"        # app OAuth da Arara no Google Cloud
+      GOOGLE_OAUTH_CLIENT_SECRET: "${GOOGLE_OAUTH_CLIENT_SECRET:-}"
     volumes:
       - type: bind
         source: /var/run/docker.sock
