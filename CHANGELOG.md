@@ -12,6 +12,11 @@ par com o ERP ou o SyncAgent. O detalhe continua na doc de release de cada versa
 
 Ate `0.0.64` a versao so somava 1 no ultimo numero; o primeiro release no padrao novo e `1.0.0`.
 
+## [1.11.0] - 2027-01-01
+- Módulo **Google Merchant** no catálogo (migration `0048`, fora dos planos, preço 0,00 a definir), retorno do login do Google
+  e credenciais do app da Arara (`GOOGLE_OAUTH_CLIENT_*`) enviadas só ao cliente com o módulo. Podem ficar vazias por enquanto.
+- **Par com o ERP 1.49.0: publicar o CP antes.** Ver `docs/registry/release-modulo-google-merchant.md`.
+
 ## [1.10.2] - 2026-12-30
 - "Re-provisionar" e o provisionamento também só deixam o cliente Ativo quando o `/health/` responde com a versão pedida.
   Sem resposta no prazo, a etapa `subir_stack` do log mostra Erro com o motivo (antes ficava em Executando).
