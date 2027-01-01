@@ -19,6 +19,7 @@ from django.urls import path, include
 
 from registry.views import admin_ajuda
 from registry.arpa_oauth import arpa_oauth_callback
+from registry.google_merchant_oauth import google_merchant_oauth_callback
 from registry.release_api import register_pdv_local_release
 
 urlpatterns = [
@@ -34,4 +35,9 @@ urlpatterns = [
     # redirect_uri unico do app da Arara Suite no portal Arpa: repassa code/state
     # ao ERP do cliente -- ver registry/arpa_oauth.py.
     path('integracoes/arpa/oauth/callback/', arpa_oauth_callback, name='arpa_oauth_callback'),
+    # Idem para o app OAuth do Google Merchant -- ver registry/google_merchant_oauth.py.
+    path(
+        'integracoes/google-merchant/oauth/callback/', google_merchant_oauth_callback,
+        name='google_merchant_oauth_callback',
+    ),
 ]

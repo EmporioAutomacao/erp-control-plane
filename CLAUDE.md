@@ -104,6 +104,7 @@ Cada etapa de provisionamento é registrada em `ProvisionamentoLog` via `MotorPr
 | `frete_tabela` | Tabela de frete | Frete próprio por faixa de CEP e peso no carrinho do site, página do produto e orçamento/venda (ERP >= 1.30.0). Sem o módulo a tabela não cota; fora dos planos |
 | `mercadopago` | Mercado Pago | Pagamento do pedido do site pelo Mercado Pago (ERP >= 1.35.0; até o CP 1.8.0 chamava `pagamentos`). Cada instituição de pagamento terá módulo próprio; fora dos planos |
 | `cashback` | Cashback | Saldo promocional do cliente ganho no site e nas vendas do ERP e usado como desconto na compra seguinte (ERP >= 1.41.0); fora dos planos |
+| `google_merchant` | Google Merchant | Publica os produtos do site no Google (ERP com o app `google_merchant`); fora dos planos |
 | `contratos` | Contratos | Emissão e acompanhamento de contratos com clientes |
 | `dedetizacao` | Dedetização | Gestão de ordens de serviço de dedetização/controle de pragas |
 | `ecommerce` | E-Commerce | Loja virtual integrada ao estoque do ERP |
@@ -423,6 +424,10 @@ O `entrypoint.sh` roda `manage.py carregar_dados_iniciais` a cada boot do `web`.
 ### Relay do callback OAuth do Arpa (`/integracoes/arpa/oauth/callback/`)
 
 `redirect_uri` único do app da Arara Suite no portal do desenvolvedor do Arpa (o portal só aceita uma URL por app; cada cliente tem o ERP num endereço próprio). `registry/arpa_oauth.py::arpa_oauth_callback` lê `state=<cliente>.<nonce>` (`<cliente>` = UUID do `Cliente`, que o ERP recebe como `CP_CLIENTE_ID`, ou o slug), acha o `Cliente` ativo/trial/atualizando e responde 302 para `site_url_cliente(cliente)` + `/arpa/oauth/retorno/` repassando só `code`, `state`, `error`, `error_description`. O CP **não** troca o `code`, não conhece `client_secret` nem tokens e não loga o `code`. Nunca redirecionar para URL vinda da querystring: `state` inválido → 400, slug desconhecido/inativo → 404, ambos com página de erro (`registry/arpa_oauth_erro.html`). Rota pública (sem login), registrada direto em `core/urls.py`. Doc: `docs/registry/arpa-oauth-relay.md`; plano do lado ERP em `docs/modulos/arpa/` do repo `erp`.
+
+### Relay OAuth e credenciais do Google Merchant
+
+O repasse de retorno OAuth é um só, em `registry/oauth_relay.py::repassar_retorno` (Arpa e Google); provedor novo cria uma view fina sobre ele, nunca copia a validação. O app OAuth do Google é da Arara: `GOOGLE_MERCHANT_CLIENT_ID`/`_SECRET` ficam no ambiente do CP e chegam ao ERP só por `provisioning.py::credenciais_integracoes`, para quem tem o módulo `google_merchant` contratado. Nunca exibir nem logar o segredo. Doc: `docs/registry/google-merchant.md`.
 
 ### Página de Ajuda do admin
 

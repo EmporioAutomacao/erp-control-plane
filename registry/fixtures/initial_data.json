@@ -101,6 +101,16 @@
 },
 {
   "model": "registry.modulo",
+  "pk": "google_merchant",
+  "fields": {
+    "nome": "Google Merchant",
+    "descricao": "Publica os produtos do site no Google (Shopping e listagens gratuitas), com preço e estoque sempre iguais aos do site, motivos de reprovação e resultados.",
+    "preco_mensal": "0.00",
+    "ativo": true
+  }
+},
+{
+  "model": "registry.modulo",
   "pk": "contratos",
   "fields": {
     "nome": "Contratos",

@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 
 import docker
+from django.conf import settings
 from django.utils import timezone
 
 from . import dominios, mcp, versoes
@@ -40,6 +41,20 @@ def site_url_cliente(cliente) -> str:
     nameservers no Cloudflare — um link já enviado com DNS pendente quebraria.
     """
     return f"https://{cliente.subdominio}"
+
+
+def credenciais_integracoes(slugs_modulos) -> dict:
+    """Credenciais de apps da Arara que o ERP do cliente precisa, so para o modulo contratado.
+
+    Incompleta = nao injeta nada: o ERP mostra "nao configurado" em vez de falhar no login do Google.
+    """
+    if 'google_merchant' not in slugs_modulos:
+        return {}
+    client_id = settings.GOOGLE_MERCHANT_CLIENT_ID
+    client_secret = settings.GOOGLE_MERCHANT_CLIENT_SECRET
+    if not (client_id and client_secret):
+        return {}
+    return {'GOOGLE_MERCHANT_CLIENT_ID': client_id, 'GOOGLE_MERCHANT_CLIENT_SECRET': client_secret}
 
 
 class MotorProvisionamento:
@@ -454,6 +469,7 @@ class MotorProvisionamento:
             'DJANGO_SUPERUSER_USERNAME': 'admin',
             'DJANGO_SUPERUSER_EMAIL': self.cliente.email_contato,
             'DJANGO_SUPERUSER_PASSWORD': senha_temp,
+            **credenciais_integracoes(modulos.split(',')),
         }
 
     def _gerar_stack_yaml(self, slug, subdominio, versao, regiao, env_vars, labels_dominios=None,

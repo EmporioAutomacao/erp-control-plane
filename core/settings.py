@@ -93,6 +93,11 @@ GITHUB_TOKEN = (os.getenv('GITHUB_TOKEN') or '').strip()
 # Vazio = endpoint sempre recusa (fail-safe).
 PDV_LOCAL_RELEASE_TOKEN = (os.getenv('PDV_LOCAL_RELEASE_TOKEN') or '').strip()
 
+# App OAuth da Arara no Google Cloud (Google Merchant). Vai para o ERP so de quem contratou o modulo
+# (registry/provisioning.py::credenciais_integracoes). O client_secret e segredo: nunca exibir nem logar.
+GOOGLE_MERCHANT_CLIENT_ID = (os.getenv('GOOGLE_MERCHANT_CLIENT_ID') or '').strip()
+GOOGLE_MERCHANT_CLIENT_SECRET = (os.getenv('GOOGLE_MERCHANT_CLIENT_SECRET') or '').strip()
+
 MIDDLEWARE = [
     'registry.pagina_indisponivel.PaginaIndisponivelMiddleware',
     'django.middleware.security.SecurityMiddleware',
